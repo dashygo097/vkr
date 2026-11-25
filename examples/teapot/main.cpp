@@ -91,7 +91,7 @@ private:
   }
 
   void configure() override {
-    ctx = RenderAppDesc::glfwWindowed("teapot", "Teapot");
+    ctx = RenderAppDesc::windowed("teapot", "Teapot");
     ctx.camera = {
         .movementSpeed = 5.0f,
         .mouseSensitivity = 0.5f,

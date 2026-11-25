@@ -1,11 +1,33 @@
 #pragma once
 
-#include <GLFW/glfw3.h>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vulkan/vulkan.h>
+
+#if defined(VKR_WINDOW_BACKEND_GLFW) == defined(VKR_WINDOW_BACKEND_SDL3)
+#error "Select exactly one VKR window backend"
+#endif
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+#include <functional>
+struct SDL_Window;
+union SDL_Event;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#include <GLFW/glfw3.h>
+
+#endif
 
 namespace vkr::core {
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+using NativeWindow = SDL_Window;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+using NativeWindow = GLFWwindow;
+
+#endif
 
 struct WindowDesc {
   std::string title{};
@@ -56,7 +78,9 @@ public:
   }
 
   [[nodiscard]] auto shouldClose() const -> bool;
+  void requestClose() const;
   void pollEvents() const;
+  [[nodiscard]] auto framebufferSize() const -> VkExtent2D;
   void waitForFramebufferSize();
 
   [[nodiscard]] auto framebufferResized() const noexcept -> bool {
@@ -69,22 +93,39 @@ public:
     return resized;
   }
 
-  [[nodiscard]] auto glfwWindow() const noexcept -> GLFWwindow * {
+  [[nodiscard]] auto nativeWindow() const noexcept -> NativeWindow * {
     return window_;
   }
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  void setEventHandler(std::function<void(const SDL_Event &)> handler) const;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+  [[nodiscard]] auto glfwWindow() const noexcept -> GLFWwindow * {
+    return nativeWindow();
+  }
+
+#endif
 
 private:
   // components
   WindowDesc &desc_;
-  GLFWwindow *window_{nullptr};
+  NativeWindow *window_{nullptr};
   bool framebuffer_resized_{false};
 
-  void handleFramebufferResize(int width, int height);
-  static auto window(GLFWwindow *glfwWindow) noexcept -> Window *;
+  void handleFramebufferResize(VkExtent2D extent);
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  mutable bool close_requested_{false};
+  mutable std::function<void(const SDL_Event &)> event_handler_;
+  static void dispatchEvent(const SDL_Event &event);
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
   static void framebufferSizeCallback(GLFWwindow *glfwWindow, int width,
                                       int height);
 
-  static std::unordered_map<GLFWwindow *, Window *> windows_;
+#endif
+
+  static std::unordered_map<NativeWindow *, Window *> windows_;
 };
 
 } // namespace vkr::core

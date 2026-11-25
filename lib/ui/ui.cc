@@ -7,7 +7,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <imgui.h>
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+#include <imgui_impl_sdl3.h>
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
 #include <imgui_impl_glfw.h>
+
+#endif
+
 #include <imgui_impl_vulkan.h>
 #include <imgui_internal.h>
 #include <string_view>
@@ -71,10 +79,23 @@ void UI::create() {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
     dockspace_id_ = ImHashStr("DockSpace", 0, ImHashStr("DockSpace"));
+#ifdef VKR_WINDOW_BACKEND_SDL3
+    if (!ImGui_ImplSDL3_InitForVulkan(window_.nativeWindow())) {
+      VKR_UI_ERROR("Failed to initialize the ImGui SDL3 backend");
+    }
+    platform_initialized_ = true;
+    window_.setEventHandler([this](const SDL_Event &event) -> void {
+      auto *previousContext = ImGui::GetCurrentContext();
+      ImGui::SetCurrentContext(context_.get());
+      ImGui_ImplSDL3_ProcessEvent(&event);
+      ImGui::SetCurrentContext(previousContext);
+    });
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
     if (!ImGui_ImplGlfw_InitForVulkan(window_.glfwWindow(), true)) {
       VKR_UI_ERROR("Failed to initialize the ImGui GLFW backend");
     }
-    glfw_initialized_ = true;
+    platform_initialized_ = true;
+#endif
     updateTheme();
     const auto [interfaceFont, codeFont] = Theme::loadFonts();
     io.FontDefault = &interfaceFont.get();
@@ -133,7 +154,7 @@ void UI::create() {
     if (!scene_.selectedMeshName().empty()) {
       selection_ = {SelectionType::Mesh, scene_.selectedMeshName()};
     }
-    const auto onSelect = [this](Selection selection) {
+    const auto onSelect = [this](Selection selection) -> void {
       select(std::move(selection));
     };
     inspector_panel_ = std::make_unique<InspectorPanel>(
@@ -204,9 +225,14 @@ void UI::destroy() noexcept {
     ImGui_ImplVulkan_Shutdown();
     vulkan_initialized_ = false;
   }
-  if (glfw_initialized_) {
+  if (platform_initialized_) {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+    window_.setEventHandler({});
+    ImGui_ImplSDL3_Shutdown();
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
     ImGui_ImplGlfw_Shutdown();
-    glfw_initialized_ = false;
+#endif
+    platform_initialized_ = false;
   }
   context_.reset();
   created_ = false;
@@ -242,7 +268,11 @@ void UI::render(VkCommandBuffer commandBuffer, uint32_t frameIndex) {
   ImGui::SetCurrentContext(context_.get());
   frame_index_ = frameIndex;
   ImGui_ImplVulkan_NewFrame();
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  ImGui_ImplSDL3_NewFrame();
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
   ImGui_ImplGlfw_NewFrame();
+#endif
   updateTheme();
   ImGui::NewFrame();
 
@@ -426,7 +456,7 @@ void UI::renderMainMenu() {
 
   if (ImGui::BeginMenu("File")) {
     if (ImGui::MenuItem("Exit")) {
-      glfwSetWindowShouldClose(window_.glfwWindow(), GLFW_TRUE);
+      window_.requestClose();
     }
 
     ImGui::EndMenu();
@@ -572,8 +602,17 @@ void UI::renderWorkspacePanels() {
 }
 
 void UI::updateTheme() {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  auto *window = window_.nativeWindow();
+  const float displayScale = SDL_GetWindowDisplayScale(window);
+  const float pixelDensity = SDL_GetWindowPixelDensity(window);
+  // ImGui's SDL backend already applies pixel density to the framebuffer.
+  const float reportedScale =
+      pixelDensity > 0.0f ? displayScale / pixelDensity : 1.0f;
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
   const float reportedScale =
       ImGui_ImplGlfw_GetContentScaleForWindow(window_.glfwWindow());
+#endif
   const float dpiScale = std::isfinite(reportedScale) && reportedScale > 0.0f
                              ? reportedScale
                              : 1.0f;

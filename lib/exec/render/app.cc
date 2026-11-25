@@ -3,7 +3,6 @@
 #include "vkr/exec/render/passes/ui.hh"
 #include "vkr/logger.hh"
 #include "vkr/util/toml.hh"
-#include <GLFW/glfw3.h>
 #include <filesystem>
 
 namespace vkr::exec {
@@ -39,7 +38,7 @@ void RenderApplication::initVulkan() {
   window_ = std::make_unique<core::Window>(ctx.window);
 
   // input
-  input_tracer_ = std::make_unique<util::InputTracer>(window_->glfwWindow());
+  input_tracer_ = std::make_unique<util::InputTracer>(window_->nativeWindow());
   input_tracer_->installCallbacks();
 
   // instance
@@ -119,10 +118,16 @@ void RenderApplication::mainLoop() {
     input_tracer_->beginFrame();
 
     window_->pollEvents();
+    if (window_->shouldClose()) {
+      break;
+    }
     input_tracer_->update();
 
     if (window_->consumeFramebufferResized()) {
       recreateSwapchain();
+      if (window_->shouldClose()) {
+        break;
+      }
     }
 
     camera_->lock(ui().layoutMode() == ui::LayoutMode::Standard &&

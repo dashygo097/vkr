@@ -7,8 +7,7 @@
 
 auto main() -> int {
   try {
-    VkInstance instance = vktool::createInstance("check_queue_families",
-                                                false);
+    VkInstance instance = vktool::createInstance("check_queue_families");
     const auto devices = vktool::physicalDevices(instance);
 
     std::cout << "Queue Families:\n";
@@ -35,8 +34,8 @@ auto main() -> int {
         std::cout << "        [" << familyIndex
                   << "] flags =" << vktool::queueFlagsString(family.queueFlags)
                   << "\n";
-        std::cout << "            queueCount         = "
-                  << family.queueCount << "\n";
+        std::cout << "            queueCount         = " << family.queueCount
+                  << "\n";
         std::cout << "            timestampValidBits = "
                   << family.timestampValidBits << "\n";
         std::cout << "            minImageTransfer   = "

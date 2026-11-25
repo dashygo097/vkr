@@ -1,8 +1,14 @@
 #include "vkr/core/instance.hh"
 #include "vkr/logger.hh"
-#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <vector>
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#include <GLFW/glfw3.h>
+#endif
 
 namespace vkr::core {
 Instance::Instance(InstanceDesc &desc)
@@ -154,16 +160,32 @@ void Instance::querySupport() {
 void Instance::resolveExtensions() {
   enabled_extensions_.clear();
 
-  if (desc_.surfaceIntegration == SurfaceIntegration::GLFW) {
-    uint32_t glfwExtensionCount = 0;
-    const char **glfwExtensions =
-        glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+  if (desc_.surfaceIntegration != SurfaceIntegration::None) {
+    if (desc_.surfaceIntegration != defaultSurfaceIntegration) {
+      VKR_CORE_ERROR(
+          "Requested window backend is unavailable in this VKR build");
+    }
 
-    for (uint32_t i = 0; i < glfwExtensionCount; ++i) {
-      const std::string extension{glfwExtensions[i]};
+    uint32_t extensionCount = 0;
+#ifdef VKR_WINDOW_BACKEND_SDL3
+    const auto extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+    if (!extensions || extensionCount == 0) {
+      VKR_CORE_ERROR("Failed to query SDL Vulkan extensions: {}",
+                     SDL_GetError());
+    }
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+    const auto extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
+    if (!extensions || extensionCount == 0) {
+      VKR_CORE_ERROR("Failed to query GLFW Vulkan extensions");
+    }
+#endif
+
+    for (uint32_t i = 0; i < extensionCount; ++i) {
+      const std::string extension{extensions[i]};
       if (!supportsExtension(extension)) {
-        VKR_CORE_ERROR("Required GLFW instance extension is not available: {}",
-                       extension);
+        VKR_CORE_ERROR(
+            "Required window instance extension is not available: {}",
+            extension);
       }
 
       if (std::find(enabled_extensions_.begin(), enabled_extensions_.end(),

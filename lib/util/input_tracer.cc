@@ -2,13 +2,19 @@
 
 namespace vkr::util {
 
-std::unordered_map<GLFWwindow *, InputTracer *> InputTracer::tracers_{};
+std::unordered_map<core::NativeWindow *, InputTracer *> InputTracer::tracers_{};
 
-InputTracer::InputTracer(GLFWwindow *window) : window_(window) {
+InputTracer::InputTracer(core::NativeWindow *window) : window_(window) {
+#ifdef VKR_WINDOW_BACKEND_GLFW
   if (window_) {
     glfwGetCursorPos(window_, &cursor_position_.x, &cursor_position_.y);
     previous_cursor_position_ = cursor_position_;
   }
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+  update();
+  previous_cursor_position_ = cursor_position_;
+  cursor_delta_ = {};
+#endif
 }
 
 InputTracer::~InputTracer() { restoreCallbacks(); }
@@ -19,6 +25,7 @@ void InputTracer::installCallbacks() {
   }
 
   tracers_[window_] = this;
+#ifdef VKR_WINDOW_BACKEND_GLFW
   previous_key_callback_ = glfwSetKeyCallback(window_, keyCallback);
   previous_char_callback_ = glfwSetCharCallback(window_, charCallback);
   previous_cursor_position_callback_ =
@@ -26,6 +33,7 @@ void InputTracer::installCallbacks() {
   previous_mouse_button_callback_ =
       glfwSetMouseButtonCallback(window_, mouseButtonCallback);
   previous_scroll_callback_ = glfwSetScrollCallback(window_, scrollCallback);
+#endif
   callbacks_installed_ = true;
 }
 
@@ -44,7 +52,16 @@ void InputTracer::update() {
     return;
   }
 
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  if (SDL_GetMouseFocus() == window_) {
+    float x = 0;
+    float y = 0;
+    SDL_GetMouseState(&x, &y);
+    handleCursorPosition(x, y);
+  }
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
   glfwGetCursorPos(window_, &cursor_position_.x, &cursor_position_.y);
+#endif
   cursor_delta_.x = cursor_position_.x - previous_cursor_position_.x;
   cursor_delta_.y = cursor_position_.y - previous_cursor_position_.y;
 }
@@ -55,7 +72,14 @@ auto InputTracer::isKeyDown(int key) const noexcept -> bool {
   }
 
   if (window_) {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+    int count = 0;
+    const bool *state = SDL_GetKeyboardState(&count);
+    return SDL_GetKeyboardFocus() == window_ && state && key < count &&
+           state[key];
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
     return glfwGetKey(window_, key) == GLFW_PRESS;
+#endif
   }
 
   return keys_[static_cast<size_t>(key)];
@@ -85,7 +109,12 @@ auto InputTracer::isMouseButtonDown(int button) const noexcept -> bool {
   }
 
   if (window_) {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+    return SDL_GetMouseFocus() == window_ &&
+           (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MASK(button));
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
     return glfwGetMouseButton(window_, button) == GLFW_PRESS;
+#endif
   }
 
   return mouse_buttons_[static_cast<size_t>(button)];
@@ -109,15 +138,9 @@ auto InputTracer::wasMouseButtonReleased(int button) const noexcept -> bool {
   return !mouse_buttons_[index] && previous_mouse_buttons_[index];
 }
 
-void InputTracer::handleKey(int key, int action) {
-  if (!validKey(key)) {
-    return;
-  }
-
-  if (action == GLFW_PRESS || action == GLFW_REPEAT) {
-    keys_[static_cast<size_t>(key)] = true;
-  } else if (action == GLFW_RELEASE) {
-    keys_[static_cast<size_t>(key)] = false;
+void InputTracer::handleKey(int key, bool pressed) {
+  if (validKey(key)) {
+    keys_[static_cast<size_t>(key)] = pressed;
   }
 }
 
@@ -129,15 +152,9 @@ void InputTracer::handleCursorPosition(double x, double y) {
   cursor_position_ = {.x = x, .y = y};
 }
 
-void InputTracer::handleMouseButton(int button, int action) {
-  if (!validMouseButton(button)) {
-    return;
-  }
-
-  if (action == GLFW_PRESS) {
-    mouse_buttons_[static_cast<size_t>(button)] = true;
-  } else if (action == GLFW_RELEASE) {
-    mouse_buttons_[static_cast<size_t>(button)] = false;
+void InputTracer::handleMouseButton(int button, bool pressed) {
+  if (validMouseButton(button)) {
+    mouse_buttons_[static_cast<size_t>(button)] = pressed;
   }
 }
 
@@ -151,25 +168,31 @@ void InputTracer::restoreCallbacks() {
     return;
   }
 
+#ifdef VKR_WINDOW_BACKEND_GLFW
   glfwSetKeyCallback(window_, previous_key_callback_);
   glfwSetCharCallback(window_, previous_char_callback_);
   glfwSetCursorPosCallback(window_, previous_cursor_position_callback_);
   glfwSetMouseButtonCallback(window_, previous_mouse_button_callback_);
   glfwSetScrollCallback(window_, previous_scroll_callback_);
+#endif
 
   tracers_.erase(window_);
   callbacks_installed_ = false;
 }
 
 auto InputTracer::validKey(int key) noexcept -> bool {
-  return key >= 0 && key <= GLFW_KEY_LAST;
+  return key >= 0 && static_cast<size_t>(key) < KeyCount;
 }
 
 auto InputTracer::validMouseButton(int button) noexcept -> bool {
-  return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST;
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  return button > 0 && static_cast<size_t>(button) < MouseButtonCount;
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+  return button >= 0 && static_cast<size_t>(button) < MouseButtonCount;
+#endif
 }
 
-auto InputTracer::tracer(GLFWwindow *window) noexcept -> InputTracer * {
+auto InputTracer::tracer(core::NativeWindow *window) noexcept -> InputTracer * {
   const auto it = tracers_.find(window);
   if (it == tracers_.end()) {
     return nullptr;
@@ -178,6 +201,47 @@ auto InputTracer::tracer(GLFWwindow *window) noexcept -> InputTracer * {
   return it->second;
 }
 
+#ifdef VKR_WINDOW_BACKEND_SDL3
+void InputTracer::processEvent(core::NativeWindow *window,
+                               const SDL_Event &event) {
+  auto *input = tracer(window);
+  if (!input) {
+    return;
+  }
+
+  switch (event.type) {
+  case SDL_EVENT_KEY_DOWN:
+  case SDL_EVENT_KEY_UP:
+    input->handleKey(event.key.scancode, event.key.down);
+    break;
+  case SDL_EVENT_TEXT_INPUT: {
+    const char *text = event.text.text;
+    while (const auto codepoint = SDL_StepUTF8(&text, nullptr)) {
+      input->handleCharacter(codepoint);
+    }
+    break;
+  }
+  case SDL_EVENT_MOUSE_MOTION:
+    input->handleCursorPosition(event.motion.x, event.motion.y);
+    break;
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP:
+    input->handleCursorPosition(event.button.x, event.button.y);
+    input->handleMouseButton(event.button.button, event.button.down);
+    break;
+  case SDL_EVENT_MOUSE_WHEEL: {
+    const double direction =
+        event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0 : 1.0;
+    input->handleScroll(direction * event.wheel.x, direction * event.wheel.y);
+    break;
+  }
+  case SDL_EVENT_WINDOW_FOCUS_LOST:
+    input->keys_.fill(false);
+    input->mouse_buttons_.fill(false);
+    break;
+  }
+}
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
 void InputTracer::keyCallback(GLFWwindow *window, int key, int scancode,
                               int action, int mods) {
   auto *input = tracer(window);
@@ -185,7 +249,7 @@ void InputTracer::keyCallback(GLFWwindow *window, int key, int scancode,
     return;
   }
 
-  input->handleKey(key, action);
+  input->handleKey(key, action != GLFW_RELEASE);
 
   if (input->previous_key_callback_) {
     input->previous_key_callback_(window, key, scancode, action, mods);
@@ -226,7 +290,7 @@ void InputTracer::mouseButtonCallback(GLFWwindow *window, int button,
     return;
   }
 
-  input->handleMouseButton(button, action);
+  input->handleMouseButton(button, action == GLFW_PRESS);
 
   if (input->previous_mouse_button_callback_) {
     input->previous_mouse_button_callback_(window, button, action, mods);
@@ -246,5 +310,6 @@ void InputTracer::scrollCallback(GLFWwindow *window, double xOffset,
     input->previous_scroll_callback_(window, xOffset, yOffset);
   }
 }
+#endif
 
 } // namespace vkr::util

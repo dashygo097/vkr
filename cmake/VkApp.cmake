@@ -64,7 +64,9 @@ function(add_vk_app TARGET_NAME)
   endif()
 
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerSetup.cmake")
-  add_executable(${TARGET_NAME} ${VK_APP_SOURCES} ${VK_APP_HEADERS})
+  vkr_add_platform_app(${TARGET_NAME} "${vkr_WINDOW_BACKEND}"
+    ${VK_APP_SOURCES} ${VK_APP_HEADERS}
+  )
   target_link_libraries(${TARGET_NAME} PRIVATE vkr::vkr ${VK_APP_LIBRARIES})
 
   if(VK_APP_INCLUDE_DIRS)
@@ -101,6 +103,7 @@ function(add_vk_app TARGET_NAME)
 
   set_target_properties(${TARGET_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${app_output_dir}"
+    LIBRARY_OUTPUT_DIRECTORY "${app_output_dir}"
     VS_DEBUGGER_WORKING_DIRECTORY "${app_working_dir}"
   )
 
@@ -108,6 +111,7 @@ function(add_vk_app TARGET_NAME)
     string(TOUPPER "${config_type}" config_type_upper)
     set_target_properties(${TARGET_NAME} PROPERTIES
       RUNTIME_OUTPUT_DIRECTORY_${config_type_upper} "${app_output_dir}"
+      LIBRARY_OUTPUT_DIRECTORY_${config_type_upper} "${app_output_dir}"
     )
   endforeach()
 

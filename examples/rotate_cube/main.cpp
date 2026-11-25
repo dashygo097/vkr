@@ -27,7 +27,7 @@ struct CubeVertex {
 
 constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
-auto main() -> int {
+auto main(int, char **) -> int {
   vkr::Logger::init();
 
   // window
@@ -43,7 +43,7 @@ auto main() -> int {
   InstanceDesc instDesc{};
   instDesc.name = "rotate_cube";
   instDesc.version = VK_MAKE_VERSION(1, 0, 0);
-  instDesc.surfaceIntegration = SurfaceIntegration::GLFW;
+  instDesc.surfaceIntegration = defaultSurfaceIntegration;
 
   Instance instance{instDesc};
 
@@ -151,7 +151,7 @@ auto main() -> int {
   RenderExecutor executor{device, swapchain, commandPool, commands};
 
   // input tracer / timer / camera
-  InputTracer inputTracer{window.glfwWindow()};
+  InputTracer inputTracer{window.nativeWindow()};
   inputTracer.installCallbacks();
 
   Timer timer{};
@@ -171,7 +171,7 @@ auto main() -> int {
     inputTracer.beginFrame();
     window.pollEvents();
     inputTracer.update();
-    if (window.shouldClose() || inputTracer.wasKeyPressed(GLFW_KEY_ESCAPE)) {
+    if (window.shouldClose() || inputTracer.wasKeyPressed(key::escape)) {
       break;
     }
     timer.update();

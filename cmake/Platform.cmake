@@ -1,0 +1,66 @@
+include_guard(DIRECTORY)
+
+set(VKR_PLATFORM_DEFAULT_WINDOW_BACKEND GLFW)
+set(VKR_PLATFORM_DEFAULT_SLANG ON)
+set(VKR_PLATFORM_VULKAN_COMPONENTS shaderc_combined)
+set(VKR_PLATFORM_LINK_LIBRARIES)
+set(VKR_PLATFORM_ANDROID_ACTIVITY OFF)
+set(VKR_USE_SYSTEM_SHADERC_DEPS OFF)
+
+if(ANDROID)
+  set(VKR_PLATFORM_DEFAULT_WINDOW_BACKEND SDL3)
+  set(VKR_PLATFORM_DEFAULT_SLANG OFF)
+  if(CMAKE_CROSSCOMPILING)
+    set(VKR_PLATFORM_ANDROID_ACTIVITY ON)
+  else()
+    set(VKR_USE_SYSTEM_SHADERC_DEPS ON)
+  endif()
+elseif(APPLE)
+  list(APPEND VKR_PLATFORM_VULKAN_COMPONENTS MoltenVK)
+  set(VKR_PLATFORM_LINK_LIBRARIES
+    "-framework Metal"
+    "-framework Foundation"
+    "-framework IOSurface"
+  )
+elseif(UNIX)
+  set(VKR_USE_SYSTEM_SHADERC_DEPS ON)
+endif()
+
+function(vkr_configure_platform_build)
+  if(VKR_PLATFORM_ANDROID_ACTIVITY)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+function(vkr_configure_shaderc_headers result)
+  set(${result} TRUE PARENT_SCOPE)
+  if(ANDROID)
+    find_path(VKR_SHADERC_INCLUDE_DIR shaderc/shaderc.hpp
+      HINTS ${Vulkan_INCLUDE_DIRS} "${CMAKE_ANDROID_NDK}/sources/third_party/shaderc/include"
+    )
+    if(VKR_SHADERC_INCLUDE_DIR)
+      target_include_directories(Vulkan::shaderc_combined SYSTEM INTERFACE "${VKR_SHADERC_INCLUDE_DIR}")
+    else()
+      set(${result} FALSE PARENT_SCOPE)
+    endif()
+  endif()
+endfunction()
+
+function(vkr_configure_sdl3_headers)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.25" AND TARGET SDL3::Headers)
+    get_target_property(headers SDL3::Headers ALIASED_TARGET)
+    if(NOT headers)
+      set(headers SDL3::Headers)
+    endif()
+    set_property(TARGET ${headers} PROPERTY SYSTEM TRUE)
+  endif()
+endfunction()
+
+function(vkr_add_platform_app target backend)
+  if(VKR_PLATFORM_ANDROID_ACTIVITY AND backend STREQUAL "SDL3")
+    add_library(${target} SHARED ${ARGN})
+    target_compile_definitions(${target} PRIVATE VKR_SDL_ACTIVITY=1)
+  else()
+    add_executable(${target} ${ARGN})
+  endif()
+endfunction()

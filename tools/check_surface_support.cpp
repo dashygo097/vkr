@@ -1,5 +1,19 @@
 #include "vk_tool_common.hh"
 
+#ifdef VKR_WINDOW_BACKEND_GLFW
+#include <GLFW/glfw3.h>
+
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+
+#ifndef VKR_SDL_ACTIVITY
+#define SDL_MAIN_HANDLED
+#endif
+
+#include <SDL3/SDL_main.h>
+#endif
+
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -61,35 +75,108 @@ auto extentString(VkExtent2D extent) -> std::string {
   return std::to_string(extent.width) + "x" + std::to_string(extent.height);
 }
 
-} // namespace
+struct SurfaceProbe {
+  VkInstance instance{VK_NULL_HANDLE};
+  VkSurfaceKHR surface{VK_NULL_HANDLE};
+#ifdef VKR_WINDOW_BACKEND_GLFW
+  GLFWwindow *window{nullptr};
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+  SDL_Window *window{nullptr};
+#endif
+  bool videoInitialized{false};
 
-auto main() -> int {
-  try {
-    if (glfwInit() != GLFW_TRUE) {
+  ~SurfaceProbe() {
+    if (surface != VK_NULL_HANDLE) {
+#ifdef VKR_WINDOW_BACKEND_GLFW
+      vkDestroySurfaceKHR(instance, surface, nullptr);
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+      SDL_Vulkan_DestroySurface(instance, surface, nullptr);
+#endif
+    }
+    if (instance != VK_NULL_HANDLE) {
+      vkDestroyInstance(instance, nullptr);
+    }
+#ifdef VKR_WINDOW_BACKEND_GLFW
+    if (window) {
+      glfwDestroyWindow(window);
+    }
+    if (videoInitialized) {
+      glfwTerminate();
+    }
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+    if (window) {
+      SDL_DestroyWindow(window);
+    }
+    if (videoInitialized) {
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+#endif
+  }
+
+  void open() {
+    const char *const *extensions = nullptr;
+    uint32_t extensionCount = 0;
+#ifdef VKR_WINDOW_BACKEND_GLFW
+    videoInitialized = glfwInit() == GLFW_TRUE;
+    if (!videoInitialized) {
       throw std::runtime_error("failed to initialize GLFW");
     }
-
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    GLFWwindow *window =
+    window =
         glfwCreateWindow(640, 480, "check_surface_support", nullptr, nullptr);
-    if (window == nullptr) {
-      glfwTerminate();
-      throw std::runtime_error("failed to create GLFW window");
+    if (!window) {
+      throw std::runtime_error("failed to create a GLFW window");
     }
+    extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#ifndef VKR_SDL_ACTIVITY
+    SDL_SetMainReady();
+#endif
+    videoInitialized = SDL_InitSubSystem(SDL_INIT_VIDEO);
+    if (!videoInitialized) {
+      throw std::runtime_error(std::string("failed to initialize SDL3: ") +
+                               SDL_GetError());
+    }
+    window = SDL_CreateWindow("check_surface_support", 640, 480,
+                              SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
+    if (!window) {
+      throw std::runtime_error(
+          std::string("failed to create an SDL3 window: ") + SDL_GetError());
+    }
+    extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+#endif
+    if (!extensions || extensionCount == 0) {
+      throw std::runtime_error(
+          "failed to query required Vulkan surface extensions");
+    }
+    instance = vktool::createInstance(
+        "check_surface_support",
+        std::vector<const char *>(extensions, extensions + extensionCount));
 
-    VkInstance instance = vktool::createInstance("check_surface_support", true);
-
-    VkSurfaceKHR surface = VK_NULL_HANDLE;
+#ifdef VKR_WINDOW_BACKEND_GLFW
     if (glfwCreateWindowSurface(instance, window, nullptr, &surface) !=
         VK_SUCCESS) {
-      vkDestroyInstance(instance, nullptr);
-      glfwDestroyWindow(window);
-      glfwTerminate();
-      throw std::runtime_error("failed to create window surface");
+      throw std::runtime_error("failed to create a GLFW Vulkan surface");
     }
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+    if (!SDL_Vulkan_CreateSurface(window, instance, nullptr, &surface)) {
+      throw std::runtime_error(
+          std::string("failed to create an SDL3 Vulkan surface: ") +
+          SDL_GetError());
+    }
+#endif
+  }
+};
 
-    const auto devices = vktool::physicalDevices(instance);
+} // namespace
+
+auto main(int, char **) -> int {
+  try {
+    SurfaceProbe probe;
+    probe.open();
+    const auto surface = probe.surface;
+    const auto devices = vktool::physicalDevices(probe.instance);
 
     std::cout << "Surface Support:\n";
     std::cout << "================\n";
@@ -105,17 +192,15 @@ auto main() -> int {
       vkGetPhysicalDeviceQueueFamilyProperties(devices[deviceIndex],
                                                &familyCount, nullptr);
       std::vector<VkQueueFamilyProperties> families(familyCount);
-      vkGetPhysicalDeviceQueueFamilyProperties(
-          devices[deviceIndex], &familyCount, families.data());
+      vkGetPhysicalDeviceQueueFamilyProperties(devices[deviceIndex],
+                                               &familyCount, families.data());
 
       std::cout << "        present support per queue family:\n";
-      for (uint32_t familyIndex = 0; familyIndex < familyCount;
-           ++familyIndex) {
+      for (uint32_t familyIndex = 0; familyIndex < familyCount; ++familyIndex) {
         VkBool32 presentSupported = VK_FALSE;
         vkGetPhysicalDeviceSurfaceSupportKHR(devices[deviceIndex], familyIndex,
                                              surface, &presentSupported);
-        std::cout << "          [" << familyIndex
-                  << "] present = "
+        std::cout << "          [" << familyIndex << "] present = "
                   << (presentSupported == VK_TRUE ? "true" : "false")
                   << ", flags ="
                   << vktool::queueFlagsString(families[familyIndex].queueFlags)
@@ -126,10 +211,10 @@ auto main() -> int {
       vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[deviceIndex], surface,
                                                 &capabilities);
 
-      std::cout << "        minImageCount      = "
-                << capabilities.minImageCount << "\n";
-      std::cout << "        maxImageCount      = "
-                << capabilities.maxImageCount << "\n";
+      std::cout << "        minImageCount      = " << capabilities.minImageCount
+                << "\n";
+      std::cout << "        maxImageCount      = " << capabilities.maxImageCount
+                << "\n";
       std::cout << "        currentExtent      = "
                 << extentString(capabilities.currentExtent) << "\n";
       std::cout << "        minImageExtent     = "
@@ -155,17 +240,17 @@ auto main() -> int {
       std::cout << "        surfaceFormats = " << formats.size() << "\n";
       for (const auto &format : formats) {
         std::cout << "          format = " << format.format
-                  << ", colorSpace = "
-                  << colorSpaceString(format.colorSpace) << "\n";
+                  << ", colorSpace = " << colorSpaceString(format.colorSpace)
+                  << "\n";
       }
 
       uint32_t presentModeCount = 0;
-      vkGetPhysicalDeviceSurfacePresentModesKHR(
-          devices[deviceIndex], surface, &presentModeCount, nullptr);
+      vkGetPhysicalDeviceSurfacePresentModesKHR(devices[deviceIndex], surface,
+                                                &presentModeCount, nullptr);
       std::vector<VkPresentModeKHR> presentModes(presentModeCount);
-      vkGetPhysicalDeviceSurfacePresentModesKHR(
-          devices[deviceIndex], surface, &presentModeCount,
-          presentModes.data());
+      vkGetPhysicalDeviceSurfacePresentModesKHR(devices[deviceIndex], surface,
+                                                &presentModeCount,
+                                                presentModes.data());
 
       std::cout << "        presentModes = " << presentModes.size() << "\n";
       for (const auto mode : presentModes) {
@@ -173,11 +258,6 @@ auto main() -> int {
       }
       std::cout << "\n";
     }
-
-    vkDestroySurfaceKHR(instance, surface, nullptr);
-    vkDestroyInstance(instance, nullptr);
-    glfwDestroyWindow(window);
-    glfwTerminate();
   } catch (const std::exception &e) {
     std::cerr << "check_surface_support failed: " << e.what() << "\n";
     return EXIT_FAILURE;

@@ -10,12 +10,27 @@ namespace vkr::core {
 enum class SurfaceIntegration {
   None,
   GLFW,
+  SDL,
 };
+
+#ifdef VKR_WINDOW_BACKEND_SDL3
+inline constexpr auto defaultSurfaceIntegration = SurfaceIntegration::SDL;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+inline constexpr auto defaultSurfaceIntegration = SurfaceIntegration::GLFW;
+
+#endif
 
 struct InstanceDesc {
   std::string name{};
   uint32_t version{VK_MAKE_VERSION(1, 0, 0)};
+#ifdef __ANDROID__
+  uint32_t apiVersion{VK_API_VERSION_1_2};
+
+#else
   uint32_t apiVersion{VK_API_VERSION_1_4};
+
+#endif
   SurfaceIntegration surfaceIntegration{SurfaceIntegration::None};
   std::vector<std::string> requiredExtensions{};
   std::vector<std::string> optionalExtensions{};

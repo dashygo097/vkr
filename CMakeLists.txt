@@ -10,9 +10,11 @@ message(STATUS "CMake module path: ${CMAKE_MODULE_PATH}")
 
 # Optional local settings override the shared defaults.
 include("${CMAKE_CURRENT_BINARY_DIR}/config.cmake" OPTIONAL)
+include(Platform)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.cmake")
 include(GNUInstallDirs)
 
+vkr_configure_platform_build()
 include(Helpers)
 include(VkApp)
 include(CompilerSetup)

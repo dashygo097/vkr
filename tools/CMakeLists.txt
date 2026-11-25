@@ -1,32 +1,16 @@
-# tools
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-set(EXECUTABLE_OUTPUT_PATH ../bin)
-add_executable(list_extensions list_extensions.cpp)
-target_link_libraries(list_extensions PRIVATE Vulkan::Vulkan)
+foreach(tool IN ITEMS list_extensions list_validation_layers check_physical_devices
+                      check_device_extensions check_queue_families
+                      check_memory_heaps check_features check_limits)
+  add_executable(${tool} ${tool}.cpp)
+  target_link_libraries(${tool} PRIVATE Vulkan::Vulkan)
+endforeach()
 
-add_executable(check_physical_devices check_physical_devices.cpp)
-target_link_libraries(check_physical_devices PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(list_validation_layers list_validation_layers.cpp)
-target_link_libraries(list_validation_layers PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_device_extensions check_device_extensions.cpp)
-target_link_libraries(check_device_extensions PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_queue_families check_queue_families.cpp)
-target_link_libraries(check_queue_families PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_memory_heaps check_memory_heaps.cpp)
-target_link_libraries(check_memory_heaps PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_features check_features.cpp)
-target_link_libraries(check_features PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_limits check_limits.cpp)
-target_link_libraries(check_limits PRIVATE glfw Vulkan::Vulkan)
-
-add_executable(check_surface_support check_surface_support.cpp)
-target_link_libraries(check_surface_support PRIVATE glfw Vulkan::Vulkan)
+vkr_add_platform_app(check_surface_support "${WINDOW_BACKEND}" check_surface_support.cpp)
+target_compile_definitions(check_surface_support PRIVATE VKR_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
+target_link_libraries(check_surface_support PRIVATE Vulkan::Vulkan ${VKR_WINDOW_LIBRARY})
 
 file(GLOB_RECURSE SOURCE_FILES *.c *.cc *.cpp)
 

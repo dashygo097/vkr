@@ -20,7 +20,7 @@ if(HAS_SLANG)
   target_compile_definitions(vkr PUBLIC VKR_HAS_SLANG=1)
 endif()
 
-if(UNIX AND NOT APPLE)
+if(VKR_USE_SYSTEM_SHADERC_DEPS)
   target_link_libraries(vkr PUBLIC
     SPIRV-Tools-opt
     SPIRV-Tools-static
@@ -31,7 +31,7 @@ if(UNIX AND NOT APPLE)
 endif()
 
 # Bundled dependencies
-target_link_libraries(vkr PUBLIC glfw)
+target_compile_definitions(vkr PUBLIC VKR_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
 target_link_libraries(vkr PUBLIC glm::glm-header-only)
 target_link_libraries(vkr PUBLIC tinyobjloader)
 target_link_libraries(vkr PUBLIC stb)
@@ -41,22 +41,23 @@ target_link_libraries(vkr PUBLIC imgui)
 target_link_libraries(vkr PUBLIC ImGuiColorTextEdit)
 target_link_libraries(vkr PUBLIC imguizmo)
 
-if (APPLE) 
-  target_link_libraries(vkr PUBLIC
-    "-framework Metal"
-    "-framework Foundation"
-    "-framework IOSurface"
-  )
-endif()
+target_link_libraries(vkr PUBLIC ${VKR_WINDOW_LIBRARY} ${VKR_PLATFORM_LINK_LIBRARIES})
 
 set_target_properties(vkr PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
 )
 
-# Export the dependency closure so consumers only link vkr::vkr.
+set(VKR_BUNDLED_WINDOW_TARGETS)
+if(WINDOW_BACKEND STREQUAL "GLFW")
+  list(APPEND VKR_BUNDLED_WINDOW_TARGETS glfw)
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glfw/include/GLFW"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    FILES_MATCHING PATTERN "*.h"
+  )
+endif()
 install(TARGETS
-  vkr glfw glm-header-only tinyobjloader stb tomlplusplus_tomlplusplus
+  vkr ${VKR_BUNDLED_WINDOW_TARGETS} glm-header-only tinyobjloader stb tomlplusplus_tomlplusplus
   spdlog imgui ImGuiColorTextEdit imguizmo
   EXPORT vkrTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -68,7 +69,6 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 install(DIRECTORY
-  "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glfw/include/GLFW"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glm/glm"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/spdlog/include/spdlog"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/tomlplusplus/include/toml++"
@@ -96,7 +96,7 @@ foreach(dependency imgui ImGuiColorTextEdit stb)
   )
 endforeach()
 install(FILES
-  "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui/backends/imgui_impl_glfw.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui/backends/${VKR_IMGUI_PLATFORM_BACKEND}.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui/backends/imgui_impl_vulkan.h"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/imgui/backends"
 )
@@ -105,7 +105,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuizmo/src/"
   FILES_MATCHING PATTERN "*.h"
 )
 
-foreach(dependency glfw glm imgui ImGuiColorTextEdit ImGuizmo stb
+foreach(dependency ${VKR_BUNDLED_WINDOW_TARGETS} glm imgui ImGuiColorTextEdit ImGuizmo stb
                    tinyobjloader spdlog tomlplusplus)
   file(GLOB dependency_licenses
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/LICENSE*"
@@ -140,6 +140,7 @@ install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/vkrConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/vkrConfigVersion.cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.cmake"
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform.cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VkApp.cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerSetup.cmake"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/vkr"

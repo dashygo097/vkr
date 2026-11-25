@@ -12,7 +12,7 @@ using namespace vkr::core;
 using namespace vkr::exec;
 using namespace vkr::res;
 
-auto main() -> int {
+auto main(int, char **) -> int {
   vkr::Logger::init();
 
   // instance

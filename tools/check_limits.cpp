@@ -5,7 +5,7 @@
 
 auto main() -> int {
   try {
-    VkInstance instance = vktool::createInstance("check_limits", false);
+    VkInstance instance = vktool::createInstance("check_limits");
     const auto devices = vktool::physicalDevices(instance);
 
     std::cout << "Device Limits:\n";
@@ -42,12 +42,10 @@ auto main() -> int {
                 << limits.maxComputeWorkGroupSize[2] << "\n";
       std::cout << "        timestampPeriod                 = "
                 << limits.timestampPeriod << " ns\n";
-      std::cout << "        framebufferColorSampleCounts    = 0x"
-                << std::hex << limits.framebufferColorSampleCounts << std::dec
-                << "\n";
-      std::cout << "        framebufferDepthSampleCounts    = 0x"
-                << std::hex << limits.framebufferDepthSampleCounts << std::dec
-                << "\n\n";
+      std::cout << "        framebufferColorSampleCounts    = 0x" << std::hex
+                << limits.framebufferColorSampleCounts << std::dec << "\n";
+      std::cout << "        framebufferDepthSampleCounts    = 0x" << std::hex
+                << limits.framebufferDepthSampleCounts << std::dec << "\n\n";
     }
 
     vkDestroyInstance(instance, nullptr);

@@ -1,5 +1,4 @@
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
+#include <vulkan/vulkan.h>
 
 #ifdef __APPLE__
 #include <vulkan/vulkan_beta.h>
@@ -128,8 +127,7 @@ auto instanceExtensions() -> std::vector<VkExtensionProperties> {
 
   std::vector<VkExtensionProperties> extensions(count);
   if (vkEnumerateInstanceExtensionProperties(nullptr, &count,
-                                             extensions.data()) !=
-      VK_SUCCESS) {
+                                             extensions.data()) != VK_SUCCESS) {
     throw std::runtime_error("failed to enumerate instance extensions");
   }
 
@@ -161,7 +159,8 @@ auto createInstance(const std::vector<VkExtensionProperties> &available)
   }
   if (hasExtension(available,
                    VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME)) {
-    extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
+    extensions.push_back(
+        VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
   }
 #endif
 
@@ -213,8 +212,7 @@ void printQueues(VkPhysicalDevice device) {
       std::cout << " none";
     }
     std::cout << ", count = " << family.queueCount
-              << ", timestampValidBits = " << family.timestampValidBits
-              << "\n";
+              << ", timestampValidBits = " << family.timestampValidBits << "\n";
   }
 }
 
@@ -241,9 +239,8 @@ auto main() -> int {
     std::cout << "Devices:\n";
     std::cout << "========\n";
 
-    auto getProperties2 =
-        reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
-            vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2"));
+    auto getProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+        vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2"));
 
     for (uint32_t i = 0; i < deviceCount; ++i) {
       VkPhysicalDeviceProperties props{};

@@ -44,7 +44,7 @@ private:
   glm::vec4 shadertoyMouse() const {
     const auto mousePosition = viewportMousePosition();
     const bool mouseDown =
-        inputTracer().isMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT);
+        inputTracer().isMouseButtonDown(vkr::util::mouseButton::left);
 
     return {mousePosition.x, mousePosition.y,
             mouseDown ? mousePosition.x : 0.0f,
@@ -301,7 +301,7 @@ private:
   }
 
   void configure() override {
-    ctx = RenderAppDesc::glfwWindowed("shadertoy", "ShaderToy Viewer");
+    ctx = RenderAppDesc::windowed("shadertoy", "ShaderToy Viewer");
     ctx.swapchain = {
         .presentMode = VK_PRESENT_MODE_FIFO_KHR,
     };

@@ -66,7 +66,8 @@ public:
               const util::AssetSystem &assetSystem, scene::Camera &camera,
               exec::Pass &source, const pipe::RenderPass &renderPass,
               const pipe::DescriptorPool &descriptorPool, exec::Graph &graph,
-              util::Timer &timer, const std::vector<core::CommandBuffer> &commandBuffers);
+              util::Timer &timer,
+              const std::vector<core::CommandBuffer> &commandBuffers);
   ~UI();
 
   UI(const UI &) = delete;
@@ -154,7 +155,7 @@ private:
   VkViewport viewport_{};
   bool viewport_focused_{false};
   bool viewport_hovered_{false};
-  bool glfw_initialized_{false};
+  bool platform_initialized_{false};
   bool vulkan_initialized_{false};
   bool created_{false};
   uint32_t frame_index_{0};

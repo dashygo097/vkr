@@ -1,7 +1,6 @@
 #pragma once
 
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
+#include <vulkan/vulkan.h>
 
 #ifdef __APPLE__
 #include <vulkan/vulkan_beta.h>
@@ -33,8 +32,7 @@ inline auto instanceExtensions() -> std::vector<VkExtensionProperties> {
 
   std::vector<VkExtensionProperties> extensions(count);
   if (vkEnumerateInstanceExtensionProperties(nullptr, &count,
-                                             extensions.data()) !=
-      VK_SUCCESS) {
+                                             extensions.data()) != VK_SUCCESS) {
     throw std::runtime_error("failed to enumerate instance extensions");
   }
 
@@ -49,10 +47,9 @@ inline auto hasExtension(const std::vector<VkExtensionProperties> &extensions,
                      });
 }
 
-inline auto createInstance(const char *appName, bool requireSurface)
+inline auto createInstance(const char *appName,
+                           std::vector<const char *> extensions = {})
     -> VkInstance {
-  const auto available = instanceExtensions();
-
   VkApplicationInfo appInfo{};
   appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
   appInfo.pApplicationName = appName;
@@ -61,7 +58,8 @@ inline auto createInstance(const char *appName, bool requireSurface)
   appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
   appInfo.apiVersion = VK_API_VERSION_1_0;
 
-  std::vector<const char *> extensions{};
+#ifdef __APPLE__
+  const auto available = instanceExtensions();
   auto appendUnique = [&extensions](const char *extension) {
     if (std::find_if(extensions.begin(), extensions.end(),
                      [extension](const char *enabled) {
@@ -71,21 +69,6 @@ inline auto createInstance(const char *appName, bool requireSurface)
     }
   };
 
-  if (requireSurface) {
-    uint32_t glfwExtensionCount = 0;
-    const char **glfwExtensions =
-        glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
-    if (glfwExtensions == nullptr || glfwExtensionCount == 0) {
-      throw std::runtime_error("GLFW did not return required Vulkan "
-                               "surface extensions");
-    }
-
-    for (uint32_t i = 0; i < glfwExtensionCount; ++i) {
-      appendUnique(glfwExtensions[i]);
-    }
-  }
-
-#ifdef __APPLE__
   if (hasExtension(available, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
     appendUnique(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
   }
@@ -124,9 +107,8 @@ inline auto physicalDevices(VkInstance instance)
   }
 
   std::vector<VkPhysicalDevice> devices(count);
-  if (count > 0 &&
-      vkEnumeratePhysicalDevices(instance, &count, devices.data()) !=
-          VK_SUCCESS) {
+  if (count > 0 && vkEnumeratePhysicalDevices(instance, &count,
+                                              devices.data()) != VK_SUCCESS) {
     throw std::runtime_error("failed to enumerate physical devices");
   }
 

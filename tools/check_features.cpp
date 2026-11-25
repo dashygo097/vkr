@@ -11,7 +11,7 @@ auto yes(VkBool32 value) -> const char * { return value ? "true" : "false"; }
 
 auto main() -> int {
   try {
-    VkInstance instance = vktool::createInstance("check_features", false);
+    VkInstance instance = vktool::createInstance("check_features");
     const auto devices = vktool::physicalDevices(instance);
 
     auto getFeatures2 = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(

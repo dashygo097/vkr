@@ -1,8 +1,15 @@
 #pragma once
 
+#ifdef VKR_WINDOW_BACKEND_GLFW
 #define GLFW_INCLUDE_VULKAN
+#endif
+
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
+
+#ifdef VKR_SDL_ACTIVITY
+#include <SDL3/SDL_main.h>
+#endif
 
 #include "vkr/core/command/buffer.hh"
 #include "vkr/core/sync/fence.hh"
@@ -46,7 +53,7 @@
 
 // macros
 #define VKR_APP_RUN(Application)                                               \
-  auto main() -> int {                                                         \
+  auto main(int, char **) -> int {                                             \
     try {                                                                      \
       Application app{};                                                       \
       app.run();                                                               \
@@ -58,7 +65,7 @@
   }
 
 #define VKR_COMP_APP_BENCHMARK(Application, WarmupRuns, MeasuredRuns)          \
-  auto main() -> int {                                                         \
+  auto main(int, char **) -> int {                                             \
     try {                                                                      \
       Application app{};                                                       \
       app.benchmark((WarmupRuns), (MeasuredRuns));                             \

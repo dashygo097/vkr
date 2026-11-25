@@ -138,7 +138,7 @@ private:
   }
 
   void configure() override {
-    ctx = RenderAppDesc::glfwWindowed("cornellbox", "Cornell Box");
+    ctx = RenderAppDesc::windowed("cornellbox", "Cornell Box");
     ctx.camera = {
         .movementSpeed = 5.0f,
         .mouseSensitivity = 0.5f,

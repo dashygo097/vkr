@@ -24,15 +24,13 @@ auto main() -> int {
   uint32_t instanceVersion = VK_API_VERSION_1_0;
   auto enumerateInstanceVersion =
       reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
-          vkGetInstanceProcAddr(VK_NULL_HANDLE,
-                                "vkEnumerateInstanceVersion"));
+          vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
   if (enumerateInstanceVersion != nullptr) {
     enumerateInstanceVersion(&instanceVersion);
   }
 
-  std::cout << "Vulkan Instance Version: "
-            << VK_VERSION_MAJOR(instanceVersion) << "."
-            << VK_VERSION_MINOR(instanceVersion) << "."
+  std::cout << "Vulkan Instance Version: " << VK_VERSION_MAJOR(instanceVersion)
+            << "." << VK_VERSION_MINOR(instanceVersion) << "."
             << VK_VERSION_PATCH(instanceVersion) << "\n\n";
 
   std::cout << "Instance Extensions: count = " << extensions.size() << "\n";

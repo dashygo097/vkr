@@ -47,7 +47,7 @@ auto heapFlags(VkMemoryHeapFlags flags) -> std::string {
 
 auto main() -> int {
   try {
-    VkInstance instance = vktool::createInstance("check_memory_heaps", false);
+    VkInstance instance = vktool::createInstance("check_memory_heaps");
     const auto devices = vktool::physicalDevices(instance);
 
     std::cout << "Memory Heaps and Types:\n";
@@ -65,8 +65,7 @@ auto main() -> int {
       std::cout << "        memoryHeaps = " << memory.memoryHeapCount << "\n";
       for (uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
         const double mib =
-            static_cast<double>(memory.memoryHeaps[i].size) /
-            (1024.0 * 1024.0);
+            static_cast<double>(memory.memoryHeaps[i].size) / (1024.0 * 1024.0);
         std::cout << "        heap[" << i << "]: size = " << mib
                   << " MiB, flags =" << heapFlags(memory.memoryHeaps[i].flags)
                   << "\n";
@@ -76,8 +75,8 @@ auto main() -> int {
       for (uint32_t i = 0; i < memory.memoryTypeCount; ++i) {
         const auto &type = memory.memoryTypes[i];
         std::cout << "        type[" << i << "]: heap = " << type.heapIndex
-                  << ", flags ="
-                  << memoryPropertyFlags(type.propertyFlags) << "\n";
+                  << ", flags =" << memoryPropertyFlags(type.propertyFlags)
+                  << "\n";
       }
       std::cout << "\n";
     }

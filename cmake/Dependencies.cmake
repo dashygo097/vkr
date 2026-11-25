@@ -1,32 +1,10 @@
 # Find and configure all external dependencies
 
 # Vulkan SDK
-if (APPLE)
-  find_package(Vulkan REQUIRED COMPONENTS MoltenVK shaderc_combined)
-  message(STATUS "Vulkan support for macOS enabled")
-
-  # MoltenVK setup
-  if (NOT Vulkan_MOLTENVK_LIBRARY)
-    set(Vulkan_MOLTENVK_LIBRARY "${Vulkan_INCLUDE_DIRS}/../lib/libMoltenVK.dylib")
-  endif()
-
-  message(STATUS "MoltenVK library: ${Vulkan_MOLTENVK_LIBRARY}")
-
-  set(HAS_VULKAN TRUE)
-  set(HAS_MOLTENVK TRUE)
-
-elseif(UNIX)
-  find_package(Vulkan REQUIRED COMPONENTS shaderc_combined)
-  message(STATUS "Vulkan support for Linux enabled")
-
-  set(HAS_VULKAN TRUE)
-
-elseif(WIN32)
-  find_package(Vulkan REQUIRED COMPONENTS shaderc_combined)
-  message(STATUS "Vulkan support for Windows enabled")
-
-  set(HAS_VULKAN TRUE)
-
+find_package(Vulkan REQUIRED COMPONENTS ${VKR_PLATFORM_VULKAN_COMPONENTS})
+vkr_configure_shaderc_headers(VKR_SHADERC_HEADERS_FOUND)
+if(NOT VKR_SHADERC_HEADERS_FOUND)
+  message(FATAL_ERROR "Shaderc headers are required for the Android build of VKR")
 endif()
 
 set(HAS_SLANG FALSE)
@@ -43,18 +21,29 @@ if(ENABLE_SLANG)
   endif()
 endif()
 
-if(UNIX AND NOT APPLE)
+if(VKR_USE_SYSTEM_SHADERC_DEPS)
   find_package(SPIRV-Tools CONFIG REQUIRED)
   find_package(SPIRV-Tools-opt CONFIG REQUIRED)
   find_package(glslang CONFIG REQUIRED)
 endif()
 
 # 3rdparty
-set(GLFW_BUILD_DOCS     OFF CACHE BOOL "Disable GLFW docs" FORCE)
-set(GLFW_BUILD_TESTS    OFF CACHE BOOL "Disable GLFW tests" FORCE)
-set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Disable GLFW examples" FORCE)
+if(WINDOW_BACKEND STREQUAL "GLFW")
+  set(GLFW_BUILD_DOCS     OFF CACHE BOOL "Disable GLFW docs" FORCE)
+  set(GLFW_BUILD_TESTS    OFF CACHE BOOL "Disable GLFW tests" FORCE)
+  set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Disable GLFW examples" FORCE)
 
-add_subdirectory(3rdparty/glfw EXCLUDE_FROM_ALL)
+  add_subdirectory(3rdparty/glfw EXCLUDE_FROM_ALL)
+  set(VKR_WINDOW_LIBRARY glfw)
+  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_glfw)
+  get_target_property(VKR_WINDOW_BACKEND_VERSION glfw VERSION)
+elseif(WINDOW_BACKEND STREQUAL "SDL3")
+  find_package(SDL3 CONFIG REQUIRED)
+  vkr_configure_sdl3_headers()
+  set(VKR_WINDOW_LIBRARY SDL3::SDL3)
+  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_sdl3)
+  set(VKR_WINDOW_BACKEND_VERSION "${SDL3_VERSION}")
+endif()
 add_subdirectory(3rdparty/glm EXCLUDE_FROM_ALL)
 add_subdirectory(3rdparty/tinyobjloader EXCLUDE_FROM_ALL)
 add_subdirectory(3rdparty/spdlog EXCLUDE_FROM_ALL)
@@ -67,7 +56,7 @@ add_library(imgui STATIC
   3rdparty/imgui/imgui_tables.cpp
   3rdparty/imgui/imgui_widgets.cpp
   3rdparty/imgui/imgui_demo.cpp
-  3rdparty/imgui/backends/imgui_impl_glfw.cpp
+  3rdparty/imgui/backends/${VKR_IMGUI_PLATFORM_BACKEND}.cpp
   3rdparty/imgui/backends/imgui_impl_vulkan.cpp
 )
 target_include_directories(imgui PUBLIC
@@ -76,7 +65,7 @@ target_include_directories(imgui PUBLIC
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/imgui>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/imgui/backends>"
 )
-target_link_libraries(imgui PRIVATE glfw Vulkan::Vulkan)
+target_link_libraries(imgui PRIVATE ${VKR_WINDOW_LIBRARY} Vulkan::Vulkan)
 
 add_library(ImGuiColorTextEdit STATIC 3rdparty/ImGuiColorTextEdit/TextEditor.cpp)
 target_include_directories(ImGuiColorTextEdit PUBLIC
@@ -99,8 +88,3 @@ target_include_directories(tomlplusplus_tomlplusplus INTERFACE
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 target_link_libraries(imguizmo PUBLIC imgui)
-
-if (TARGET glfw)
-  set(HAS_GLFW TRUE)
-  get_target_property(GLFW_VERSION_STRING glfw VERSION)
-endif()

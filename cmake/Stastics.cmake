@@ -1,22 +1,12 @@
 # stastics
 
-if(HAS_VULKAN) 
-  print_info("  ✓ Vulkan: ${Vulkan_INCLUDE_DIRS}\n" "90")
-else()
-  print_info("  ✗ Vulkan: disabled\n" "31")
+print_info("  ✓ Vulkan: ${Vulkan_INCLUDE_DIRS}\n" "90")
+
+if(TARGET Vulkan::MoltenVK)
+  print_info("  ✓ MoltenVK: ${Vulkan_MoltenVK_LIBRARY}\n" "90")
 endif()
 
-if(HAS_MOLTENVK) 
-  print_info("  ✓ MoltenVK: ${Vulkan_MOLTENVK_LIBRARY}\n" "90")
-else()
-  print_info("  ✗ MoltenVK: disabled\n" "31")
-endif()
-
-if(HAS_GLFW)
-  print_info("  ✓ GLFW: ${GLFW_VERSION_STRING}\n" "90")
-else()
-  print_info("  ✗ GLFW: disabled\n" "31")
-endif()
+print_info("  ✓ ${WINDOW_BACKEND}: ${VKR_WINDOW_BACKEND_VERSION}\n" "90")
 
 make_paths_relative(REL_HEADER_FILES VKR_HEADERS)
 make_paths_relative(REL_SOURCE_FILES VKR_SOURCES)

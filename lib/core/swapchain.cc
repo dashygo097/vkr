@@ -43,17 +43,26 @@ auto chooseSwapExtent(const Window &window,
     return capabilities.currentExtent;
   }
 
-  int width = 0;
-  int height = 0;
-  glfwGetFramebufferSize(window.glfwWindow(), &width, &height);
+  const auto extent = window.framebufferSize();
   return {
-      std::clamp(static_cast<uint32_t>(std::max(width, 0)),
-                 capabilities.minImageExtent.width,
+      std::clamp(extent.width, capabilities.minImageExtent.width,
                  capabilities.maxImageExtent.width),
-      std::clamp(static_cast<uint32_t>(std::max(height, 0)),
-                 capabilities.minImageExtent.height,
+      std::clamp(extent.height, capabilities.minImageExtent.height,
                  capabilities.maxImageExtent.height),
   };
+}
+
+auto chooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported)
+    -> VkCompositeAlphaFlagBitsKHR {
+  for (const auto mode :
+       {VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR}) {
+    if (supported & mode) {
+      return mode;
+    }
+  }
+  VKR_CORE_ERROR("No supported swapchain composite alpha mode");
 }
 
 } // namespace
@@ -181,7 +190,8 @@ void Swapchain::create() {
   }
 
   createInfo.preTransform = capabilities.currentTransform;
-  createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+  createInfo.compositeAlpha =
+      chooseCompositeAlpha(capabilities.supportedCompositeAlpha);
   createInfo.presentMode = presentMode;
   createInfo.clipped = VK_TRUE;
 

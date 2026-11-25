@@ -32,11 +32,6 @@
 #include <variant>
 #include <vector>
 
-#ifndef GLFW_INCLUDE_VULKAN
-#define GLFW_INCLUDE_VULKAN
-#endif
-
-#include <GLFW/glfw3.h>
 #include <glm/common.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>

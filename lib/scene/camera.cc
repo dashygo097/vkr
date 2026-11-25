@@ -1,6 +1,5 @@
 #include "vkr/scene/camera.hh"
 #include "vkr/logger.hh"
-#include <GLFW/glfw3.h>
 #include <cmath>
 
 namespace vkr::scene {
@@ -53,22 +52,22 @@ void Camera::track() {
 
   auto deltaTime = timer_.deltaTime();
 
-  if (input_.isKeyDown(GLFW_KEY_W)) {
+  if (input_.isKeyDown(util::key::w)) {
     moveForward(deltaTime);
   }
-  if (input_.isKeyDown(GLFW_KEY_S)) {
+  if (input_.isKeyDown(util::key::s)) {
     moveBackward(deltaTime);
   }
-  if (input_.isKeyDown(GLFW_KEY_A)) {
+  if (input_.isKeyDown(util::key::a)) {
     moveLeft(deltaTime);
   }
-  if (input_.isKeyDown(GLFW_KEY_D)) {
+  if (input_.isKeyDown(util::key::d)) {
     moveRight(deltaTime);
   }
-  if (input_.isKeyDown(GLFW_KEY_SPACE)) {
+  if (input_.isKeyDown(util::key::space)) {
     moveUp(deltaTime);
   }
-  if (input_.isKeyDown(GLFW_KEY_LEFT_SHIFT)) {
+  if (input_.isKeyDown(util::key::leftShift)) {
     moveDown(deltaTime);
   }
 
@@ -87,7 +86,7 @@ void Camera::track() {
   desc_.lastX = static_cast<float>(cursor.x);
   desc_.lastY = static_cast<float>(cursor.y);
 
-  if (input_.isMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT)) {
+  if (input_.isMouseButtonDown(util::mouseButton::left)) {
     mouseMove(xoffset, yoffset);
   }
 }

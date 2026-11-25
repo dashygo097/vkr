@@ -7,8 +7,7 @@
 
 auto main() -> int {
   try {
-    VkInstance instance = vktool::createInstance("check_device_extensions",
-                                                false);
+    VkInstance instance = vktool::createInstance("check_device_extensions");
     const auto devices = vktool::physicalDevices(instance);
 
     std::cout << "Device Extensions:\n";
@@ -21,8 +20,7 @@ auto main() -> int {
 
       uint32_t count = 0;
       if (vkEnumerateDeviceExtensionProperties(devices[deviceIndex], nullptr,
-                                               &count, nullptr) !=
-          VK_SUCCESS) {
+                                               &count, nullptr) != VK_SUCCESS) {
         throw std::runtime_error("failed to enumerate device extension count");
       }
 
@@ -37,8 +35,7 @@ auto main() -> int {
       std::cout << "        count = " << extensions.size() << "\n";
       for (const auto &extension : extensions) {
         std::cout << "        " << extension.extensionName
-                  << " : extension revision " << extension.specVersion
-                  << "\n";
+                  << " : extension revision " << extension.specVersion << "\n";
       }
       std::cout << "\n";
     }

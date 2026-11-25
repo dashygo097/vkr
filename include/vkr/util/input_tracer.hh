@@ -1,11 +1,45 @@
 #pragma once
 
-#include <GLFW/glfw3.h>
+#include "vkr/core/window.hh"
 #include <array>
 #include <unordered_map>
 #include <vector>
 
+#ifdef VKR_WINDOW_BACKEND_SDL3
+#include <SDL3/SDL.h>
+#endif
+
 namespace vkr::util {
+
+namespace key {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+inline constexpr int w = SDL_SCANCODE_W;
+inline constexpr int a = SDL_SCANCODE_A;
+inline constexpr int s = SDL_SCANCODE_S;
+inline constexpr int d = SDL_SCANCODE_D;
+inline constexpr int space = SDL_SCANCODE_SPACE;
+inline constexpr int leftShift = SDL_SCANCODE_LSHIFT;
+inline constexpr int escape = SDL_SCANCODE_ESCAPE;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+inline constexpr int w = GLFW_KEY_W;
+inline constexpr int a = GLFW_KEY_A;
+inline constexpr int s = GLFW_KEY_S;
+inline constexpr int d = GLFW_KEY_D;
+inline constexpr int space = GLFW_KEY_SPACE;
+inline constexpr int leftShift = GLFW_KEY_LEFT_SHIFT;
+inline constexpr int escape = GLFW_KEY_ESCAPE;
+
+#endif
+} // namespace key
+
+namespace mouseButton {
+#ifdef VKR_WINDOW_BACKEND_SDL3
+inline constexpr int left = SDL_BUTTON_LEFT;
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+inline constexpr int left = GLFW_MOUSE_BUTTON_LEFT;
+#endif
+} // namespace mouseButton
 
 struct InputPoint {
   double x{0.0};
@@ -14,7 +48,7 @@ struct InputPoint {
 
 class InputTracer {
 public:
-  explicit InputTracer(GLFWwindow *window);
+  explicit InputTracer(core::NativeWindow *window);
   ~InputTracer();
 
   InputTracer(const InputTracer &) = delete;
@@ -50,10 +84,19 @@ public:
   }
 
 private:
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  friend class core::Window;
+  static void processEvent(core::NativeWindow *window, const SDL_Event &event);
+  static constexpr size_t KeyCount = SDL_SCANCODE_COUNT;
+  static constexpr size_t MouseButtonCount = SDL_BUTTON_X2 + 1;
+
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
   static constexpr size_t KeyCount = GLFW_KEY_LAST + 1;
   static constexpr size_t MouseButtonCount = GLFW_MOUSE_BUTTON_LAST + 1;
 
-  GLFWwindow *window_{nullptr};
+#endif
+
+  core::NativeWindow *window_{nullptr};
 
   std::array<bool, KeyCount> keys_{};
   std::array<bool, KeyCount> previous_keys_{};
@@ -66,24 +109,28 @@ private:
   InputPoint cursor_delta_{};
   InputPoint scroll_offset_{};
 
+#ifdef VKR_WINDOW_BACKEND_GLFW
   GLFWkeyfun previous_key_callback_{nullptr};
   GLFWcharfun previous_char_callback_{nullptr};
   GLFWcursorposfun previous_cursor_position_callback_{nullptr};
   GLFWmousebuttonfun previous_mouse_button_callback_{nullptr};
   GLFWscrollfun previous_scroll_callback_{nullptr};
+
+#endif
   bool callbacks_installed_{false};
 
-  void handleKey(int key, int action);
+  void handleKey(int key, bool pressed);
   void handleCharacter(unsigned int codepoint);
   void handleCursorPosition(double x, double y);
-  void handleMouseButton(int button, int action);
+  void handleMouseButton(int button, bool pressed);
   void handleScroll(double xOffset, double yOffset);
   void restoreCallbacks();
 
   [[nodiscard]] static auto validKey(int key) noexcept -> bool;
   [[nodiscard]] static auto validMouseButton(int button) noexcept -> bool;
 
-  static auto tracer(GLFWwindow *window) noexcept -> InputTracer *;
+  static auto tracer(core::NativeWindow *window) noexcept -> InputTracer *;
+#ifdef VKR_WINDOW_BACKEND_GLFW
   static void keyCallback(GLFWwindow *window, int key, int scancode, int action,
                           int mods);
   static void charCallback(GLFWwindow *window, unsigned int codepoint);
@@ -92,8 +139,9 @@ private:
                                   int mods);
   static void scrollCallback(GLFWwindow *window, double xOffset,
                              double yOffset);
+#endif
 
-  static std::unordered_map<GLFWwindow *, InputTracer *> tracers_;
+  static std::unordered_map<core::NativeWindow *, InputTracer *> tracers_;
 };
 
 } // namespace vkr::util
