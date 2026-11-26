@@ -7,7 +7,7 @@ namespace vkr::ui {
 MeshEditorPanel::MeshEditorPanel(const scene::Scene &scene,
                                  const Selection &selection,
                                  std::function<void(Selection)> onSelect)
-    : UiComponent("Mesh Editor"), scene_(scene), selection_(selection),
+    : UiComponent("Mesh Editor", false), scene_(scene), selection_(selection),
       on_select_(std::move(onSelect)) {}
 
 void MeshEditorPanel::render() {

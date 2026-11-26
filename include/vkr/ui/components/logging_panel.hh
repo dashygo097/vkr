@@ -8,12 +8,13 @@ namespace vkr::ui {
 class LoggingPanel final : public UiComponent {
 public:
   LoggingPanel();
-  ~LoggingPanel() = default;
+  ~LoggingPanel() override = default;
 
 private:
-  void render();
+  void render() override;
 
   bool auto_scroll_{true};
+  int minimum_level_;
   ImGuiTextFilter filter_{};
 };
 

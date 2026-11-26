@@ -27,6 +27,12 @@ public:
     return raw_delta_time_;
   }
 
+  // Measured seconds for the last completed frame, including any FPS limit
+  // wait.
+  [[nodiscard]] auto lastFrameDuration() const noexcept -> float {
+    return last_frame_duration_;
+  }
+
   [[nodiscard]] auto fps() const noexcept -> float { return fps_; }
 
   [[nodiscard]] auto rawFPS() const noexcept -> float { return raw_fps_; }
@@ -53,6 +59,7 @@ private:
   TimePoint frame_start_time_{};
 
   float raw_delta_time_{0.0f};
+  float last_frame_duration_{0.0f};
   float delta_time_{0.0f};
 
   float raw_fps_{0.0f};

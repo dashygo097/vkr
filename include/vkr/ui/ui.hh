@@ -76,6 +76,7 @@ public:
   void create();
   void destroy() noexcept;
   void update(const UiDesc &desc);
+  void beginFrame();
   void prepare(uint32_t frameIndex);
   void render(VkCommandBuffer commandBuffer, uint32_t frameIndex);
 
@@ -98,6 +99,8 @@ public:
 
   void viewport(const VkViewport &viewport) noexcept { viewport_ = viewport; }
 
+  void requestViewportFocus() noexcept { viewport_focus_requested_ = true; }
+
   [[nodiscard]] auto layoutMode() const noexcept -> LayoutMode {
     return desc_.layoutMode;
   }
@@ -112,6 +115,10 @@ public:
 
   [[nodiscard]] auto viewportHovered() const noexcept -> bool {
     return viewport_hovered_;
+  }
+
+  [[nodiscard]] auto cameraInput() const noexcept -> scene::CameraInput {
+    return camera_input_;
   }
 
   [[nodiscard]] auto theme() const noexcept -> const ThemeDesc & {
@@ -153,11 +160,14 @@ private:
   // state
   Selection selection_{};
   VkViewport viewport_{};
+  scene::CameraInput camera_input_{};
   bool viewport_focused_{false};
   bool viewport_hovered_{false};
+  bool viewport_focus_requested_{false};
   bool platform_initialized_{false};
   bool vulkan_initialized_{false};
   bool created_{false};
+  bool frame_started_{false};
   uint32_t frame_index_{0};
   ImGuiID dockspace_id_{0};
   bool dock_layout_dirty_{false};
@@ -167,6 +177,7 @@ private:
 
   // helpers
   void updateTheme();
+  [[nodiscard]] auto viewportCameraInput() const -> scene::CameraInput;
   void select(Selection selection);
   void renderFullScreen();
   void renderDockspace();

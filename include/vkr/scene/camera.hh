@@ -56,6 +56,12 @@ struct CameraDesc {
   }
 };
 
+struct CameraInput {
+  bool keyboard{false};
+  bool rotate{false};
+  bool zoom{false};
+};
+
 class Camera {
 public:
   explicit Camera(const util::Timer &timer, const util::InputTracer &input);
@@ -68,6 +74,7 @@ public:
   void destroy() noexcept;
   void update(const CameraDesc &desc);
   void track();
+  void track(const CameraInput &enabled);
   void aspect(float ratio);
 
   [[nodiscard]] auto valid() const noexcept -> bool { return created_; }
@@ -164,6 +171,7 @@ private:
     desc_.up = glm::normalize(glm::cross(desc_.right, desc_.front));
   };
 
+  void trackKeyboard();
   void updateZoom(float scrollOffset);
 };
 

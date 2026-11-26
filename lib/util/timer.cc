@@ -13,6 +13,7 @@ void Timer::start() {
   frame_start_time_ = now;
 
   raw_delta_time_ = 0.0f;
+  last_frame_duration_ = 0.0f;
   delta_time_ = 0.0f;
 
   raw_fps_ = 0.0f;
@@ -66,10 +67,9 @@ void Timer::endFrame() {
   std::chrono::duration<float> frameDuration =
       frame_end_time - frame_start_time_;
 
-  raw_delta_time_ = frameDuration.count();
-
+  last_frame_duration_ = frameDuration.count();
   constexpr float MAX_DELTA_TIME = 0.1f;
-  raw_delta_time_ = std::min(raw_delta_time_, MAX_DELTA_TIME);
+  raw_delta_time_ = std::min(last_frame_duration_, MAX_DELTA_TIME);
 
   if (raw_delta_time_ > 0.0f) {
     pushFrameTime(raw_delta_time_);

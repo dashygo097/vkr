@@ -32,13 +32,7 @@ void InspectorPanel::prepare(uint32_t frameIndex) {
 void InspectorPanel::render() {
   if (selection_.type == SelectionType::None) {
     inspected_pass_.reset();
-    ImGui::TextDisabled("Select an item to inspect.");
-    return;
-  }
-
-  if (ImGui::SmallButton("Clear selection")) {
-    on_select_({});
-    inspected_pass_.reset();
+    ImGui::TextDisabled("Select a resource or render pass to inspect.");
     return;
   }
 
@@ -62,22 +56,23 @@ void InspectorPanel::render() {
   case SelectionType::None:
     break;
   }
-  ImGui::PushID(static_cast<int>(selection_.type));
-  ImGui::PushID(selection_.name.c_str());
-  ImGui::SeparatorText(type.data());
-  ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+  ImGui::TextDisabled("%s", type.data());
+  ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
   ImGui::TextWrapped("%s", selection_.name.c_str());
   ImGui::PopFont();
-  if (ImGui::BeginPopupContextItem("##selection_actions")) {
-    if (ImGui::MenuItem("Copy name")) {
-      ImGui::SetClipboardText(selection_.name.c_str());
-    }
-    ImGui::EndPopup();
+  if (ImGui::SmallButton("Copy name")) {
+    ImGui::SetClipboardText(selection_.name.c_str());
   }
-  ImGui::PushTextWrapPos();
-  ImGui::TextDisabled("Right-click a name or value to copy.");
-  ImGui::PopTextWrapPos();
-  ImGui::Spacing();
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Clear selection")) {
+    on_select_({});
+    inspected_pass_.reset();
+    return;
+  }
+
+  ImGui::Separator();
+  ImGui::PushID(static_cast<int>(selection_.type));
+  ImGui::PushID(selection_.name.c_str());
   if (selection_.type == SelectionType::Pass) {
     renderPass();
   } else {

@@ -13,6 +13,10 @@ public:
   void flipY(bool flip) noexcept { flip_y_ = flip; }
   void renderFullscreen(VkDescriptorSet texture);
 
+  [[nodiscard]] auto inputItemId() const noexcept -> ImGuiID {
+    return input_item_id_;
+  }
+
   void renderWindow() override;
 
 private:
@@ -22,6 +26,7 @@ private:
   VkViewport &viewport_;
   bool &focused_;
   bool &hovered_;
+  ImGuiID input_item_id_{0};
   VkDescriptorSet texture_{VK_NULL_HANDLE};
   bool flip_y_{false};
 };

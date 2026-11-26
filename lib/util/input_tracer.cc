@@ -1,4 +1,5 @@
 #include "vkr/util/input_tracer.hh"
+#include <algorithm>
 
 namespace vkr::util {
 
@@ -33,6 +34,14 @@ void InputTracer::installCallbacks() {
   previous_mouse_button_callback_ =
       glfwSetMouseButtonCallback(window_, mouseButtonCallback);
   previous_scroll_callback_ = glfwSetScrollCallback(window_, scrollCallback);
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+  if (SDL_GetKeyboardFocus() == window_) {
+    int count = 0;
+    const bool *state = SDL_GetKeyboardState(&count);
+    std::copy_n(state, std::min(static_cast<size_t>(count), KeyCount),
+                keys_.begin());
+    previous_keys_ = keys_;
+  }
 #endif
   callbacks_installed_ = true;
 }
@@ -73,6 +82,9 @@ auto InputTracer::isKeyDown(int key) const noexcept -> bool {
 
   if (window_) {
 #ifdef VKR_WINDOW_BACKEND_SDL3
+    if (callbacks_installed_) {
+      return keys_[static_cast<size_t>(key)];
+    }
     int count = 0;
     const bool *state = SDL_GetKeyboardState(&count);
     return SDL_GetKeyboardFocus() == window_ && state && key < count &&

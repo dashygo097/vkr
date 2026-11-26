@@ -21,9 +21,14 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <vulkan/vulkan_format_traits.hpp>
 
 namespace vkr::ui {
 namespace {
+
+constexpr char fullscreenViewportName[] = "Fullscreen Viewport";
+constexpr auto anyPopup =
+    ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel;
 
 void checkVkResult(VkResult err) {
   if (err == VK_SUCCESS) {
@@ -170,7 +175,6 @@ void UI::create() {
 
     VKR_UI_INFO("Initializing FPS Panel...");
     fps_panel_ = std::make_unique<FPSPanel>(timer_);
-    fps_panel_->clear();
     VKR_UI_INFO("FPS Panel initialized successfully.");
 
     VKR_UI_INFO("Initializing Shader Editor...");
@@ -236,10 +240,13 @@ void UI::destroy() noexcept {
   }
   context_.reset();
   created_ = false;
+  frame_started_ = false;
   selection_ = {};
   viewport_ = {};
+  camera_input_ = {};
   viewport_focused_ = false;
   viewport_hovered_ = false;
+  viewport_focus_requested_ = false;
   frame_index_ = 0;
   dockspace_id_ = 0;
   dock_layout_dirty_ = false;
@@ -253,20 +260,21 @@ void UI::prepare(uint32_t frameIndex) {
                  frameIndex);
   }
   ImGui::SetCurrentContext(context_.get());
+  fps_panel_->sampleFrame();
   shader_editor_->update();
   offscreen_descriptor_sets_.at(frameIndex).update();
   inspector_panel_->prepare(frameIndex);
 }
 
-void UI::render(VkCommandBuffer commandBuffer, uint32_t frameIndex) {
+void UI::beginFrame() {
   if (!created_) {
-    VKR_UI_ERROR("UI rendered before create");
-  }
-  if (frameIndex >= command_buffers_.size()) {
-    VKR_UI_ERROR("UI frame index {} out of range", frameIndex);
+    VKR_UI_ERROR("UI frame started before create");
   }
   ImGui::SetCurrentContext(context_.get());
-  frame_index_ = frameIndex;
+  if (frame_started_) {
+    return;
+  }
+
   ImGui_ImplVulkan_NewFrame();
 #ifdef VKR_WINDOW_BACKEND_SDL3
   ImGui_ImplSDL3_NewFrame();
@@ -274,13 +282,69 @@ void UI::render(VkCommandBuffer commandBuffer, uint32_t frameIndex) {
   ImGui_ImplGlfw_NewFrame();
 #endif
   updateTheme();
+  const bool hadPopup = ImGui::IsPopupOpen(nullptr, anyPopup);
+  const auto previousLayout = desc_.layoutMode;
   ImGui::NewFrame();
+  frame_started_ = true;
 
   if (ImGui::IsKeyPressed(ImGuiKey_F11, false)) {
     switchLayoutMode();
   }
 
   renderMainMenu();
+  // Closing a popup still consumes that frame's input.
+  camera_input_ = hadPopup || desc_.layoutMode != previousLayout
+                      ? scene::CameraInput{}
+                      : viewportCameraInput();
+}
+
+auto UI::viewportCameraInput() const -> scene::CameraInput {
+  const auto &imgui = *context_;
+  const auto &io = imgui.IO;
+  if (io.AppFocusLost || io.WantTextInput || imgui.NavWindowingTarget ||
+      ImGui::IsPopupOpen(nullptr, anyPopup)) {
+    return {};
+  }
+
+  const auto inputId = viewport_panel_->inputItemId();
+  const auto *window =
+      ImGui::FindWindowByName(desc_.layoutMode == LayoutMode::FullScreen
+                                  ? fullscreenViewportName
+                                  : viewport_panel_->name().c_str());
+  if (!window || !window->WasActive || inputId == 0 ||
+      viewport_.width <= 0.0f || viewport_.height <= 0.0f) {
+    return {};
+  }
+
+  const bool viewportOwnsDrag =
+      imgui.ActiveId == inputId && imgui.ActiveIdWindow == window;
+  if (imgui.ActiveId != 0 && !viewportOwnsDrag) {
+    return {};
+  }
+  ImRect image(
+      ImVec2{viewport_.x, viewport_.y},
+      ImVec2{viewport_.x + viewport_.width, viewport_.y + viewport_.height});
+  image.ClipWith(window->InnerClipRect);
+  const bool hovered =
+      imgui.HoveredWindow == window && image.Contains(io.MousePos);
+  const bool focused = imgui.NavWindow == window;
+  const bool navigatingUi =
+      imgui.NavCursorVisible && imgui.NavWindow && !focused;
+  const bool clickingUi = io.MouseClicked[ImGuiMouseButton_Left] && !hovered;
+
+  return scene::CameraInput{
+      (focused || hovered) && !navigatingUi && !clickingUi,
+      viewportOwnsDrag && ImGui::IsMouseDown(ImGuiMouseButton_Left, inputId),
+      hovered,
+  };
+}
+
+void UI::render(VkCommandBuffer commandBuffer, uint32_t frameIndex) {
+  if (frameIndex >= command_buffers_.size()) {
+    VKR_UI_ERROR("UI frame index {} out of range", frameIndex);
+  }
+  frame_index_ = frameIndex;
+  beginFrame();
 
   switch (desc_.layoutMode) {
   case LayoutMode::FullScreen:
@@ -298,6 +362,7 @@ void UI::render(VkCommandBuffer commandBuffer, uint32_t frameIndex) {
   }
 
   ImGui::Render();
+  frame_started_ = false;
   ImDrawData *drawData = ImGui::GetDrawData();
   ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
 }
@@ -317,7 +382,7 @@ void UI::renderFullScreen() {
       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking |
       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 
-  if (ImGui::Begin("Fullscreen Viewport", nullptr, flags)) {
+  if (ImGui::Begin(fullscreenViewportName, nullptr, flags)) {
     if (viewport_panel_) {
       VkDescriptorSet texture = VK_NULL_HANDLE;
       if (!offscreen_descriptor_sets_.empty()) {
@@ -374,7 +439,7 @@ void UI::setupDockingLayout() {
                std::clamp(width * 0.22f, fontSize * 18.0f, fontSize * 26.0f));
   const float bottomHeight =
       std::min(height * 0.30f,
-               std::clamp(height * 0.20f, fontSize * 7.0f, fontSize * 13.0f));
+               std::clamp(height * 0.23f, fontSize * 8.0f, fontSize * 15.0f));
 
   ImGui::DockBuilderRemoveNode(dockspace_id_);
   ImGui::DockBuilderAddNode(dockspace_id_, ImGuiDockNodeFlags_DockSpace);
@@ -418,7 +483,7 @@ void UI::setupDockingLayout() {
       ImHashStr("#TAB", 0, ImHashStr(viewport_panel_->name().c_str()));
   if (bottom != center) {
     ImGui::DockBuilderGetNode(bottom)->SelectedTabId =
-        ImHashStr("#TAB", 0, ImHashStr(logging_panel_->name().c_str()));
+        ImHashStr("#TAB", 0, ImHashStr(fps_panel_->name().c_str()));
   }
   if (left != center) {
     ImGui::DockBuilderGetNode(left)->SelectedTabId =
@@ -445,13 +510,7 @@ void UI::renderMainMenu() {
     return;
   }
 
-  auto brandColor = Theme::accentColor(desc_.theme.accent);
-  if (!desc_.theme.dark) {
-    brandColor.x *= 0.62f;
-    brandColor.y *= 0.62f;
-    brandColor.z *= 0.62f;
-  }
-  ImGui::TextColored(brandColor, "vkr");
+  ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "vkr");
   ImGui::SameLine(0.0f, ImGui::GetFontSize());
 
   if (ImGui::BeginMenu("File")) {
@@ -599,6 +658,14 @@ void UI::renderWorkspacePanels() {
       panel.renderWindow();
     }
   }
+
+  if (viewport_focus_requested_ && viewport_panel_->open()) {
+    ImGui::SetWindowFocus(viewport_panel_->name().c_str());
+    if (viewport_.width > 0.0f) {
+      viewport_focused_ = true;
+      viewport_focus_requested_ = false;
+    }
+  }
 }
 
 void UI::updateTheme() {
@@ -618,7 +685,17 @@ void UI::updateTheme() {
                              : 1.0f;
   if (theme_dirty_ || std::abs(dpiScale - dpi_scale_) > 0.001f) {
     dpi_scale_ = dpiScale;
-    Theme::apply(desc_.theme, dpi_scale_);
+    const auto &attachments = render_pass_.desc().colors;
+    const auto format =
+        attachments.empty()
+            ? vk::Format::eUndefined
+            : static_cast<vk::Format>(attachments.front().format);
+    const bool srgbAttachment =
+        std::string_view(vk::componentNumericFormat(format, 0)) == "SRGB";
+    // Vulkan encodes linear shader output when writing to an sRGB attachment.
+    Theme::applyForColorSpace(desc_.theme, dpi_scale_,
+                              srgbAttachment ? ThemeColorSpace::Linear
+                                             : ThemeColorSpace::Srgb);
     if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
       auto &style = ImGui::GetStyle();
       style.WindowRounding = 0.0f;
@@ -629,62 +706,72 @@ void UI::updateTheme() {
 }
 
 void UI::renderThemeControls() {
+  auto &theme = desc_.theme;
   bool changed = false;
 
-  ImGui::SeparatorText("Accent");
-
-  auto accentItem = [&](const char *label, ThemeAccent accent) {
-    if (ImGui::MenuItem(label, nullptr, desc_.theme.accent == accent)) {
-      desc_.theme.accent = accent;
+  if (ImGui::BeginMenu("Color theme")) {
+    if (ImGui::MenuItem("Dark", nullptr, theme.dark)) {
+      theme.dark = true;
       changed = true;
     }
-  };
-
-  accentItem("Blue", ThemeAccent::Blue);
-  accentItem("Red", ThemeAccent::Red);
-  accentItem("Green", ThemeAccent::Green);
-  accentItem("Purple", ThemeAccent::Purple);
-  accentItem("Amber", ThemeAccent::Amber);
-
-  ImGui::SeparatorText("Mode");
-
-  if (ImGui::MenuItem("Dark", nullptr, desc_.theme.dark)) {
-    desc_.theme.dark = true;
-    changed = true;
+    if (ImGui::MenuItem("Light", nullptr, !theme.dark)) {
+      theme.dark = false;
+      changed = true;
+    }
+    ImGui::EndMenu();
   }
 
-  if (ImGui::MenuItem("Light", nullptr, !desc_.theme.dark)) {
-    desc_.theme.dark = false;
-    changed = true;
+  if (ImGui::BeginMenu("Accent color")) {
+    auto accentItem = [&](const char *label, ThemeAccent accent) {
+      if (ImGui::MenuItem(label, nullptr, theme.accent == accent)) {
+        theme.accent = accent;
+        changed = true;
+      }
+    };
+    accentItem("Red", ThemeAccent::Red);
+    accentItem("Blue", ThemeAccent::Blue);
+    accentItem("Green", ThemeAccent::Green);
+    accentItem("Purple", ThemeAccent::Purple);
+    accentItem("Amber", ThemeAccent::Amber);
+    ImGui::EndMenu();
   }
 
-  ImGui::SeparatorText("Shape");
+  if (ImGui::BeginMenu("Density")) {
+    if (ImGui::MenuItem("Comfortable", nullptr,
+                        theme.density == ThemeDensity::Comfortable)) {
+      theme.density = ThemeDensity::Comfortable;
+      changed = true;
+    }
+    if (ImGui::MenuItem("Compact", nullptr,
+                        theme.density == ThemeDensity::Compact)) {
+      theme.density = ThemeDensity::Compact;
+      changed = true;
+    }
+    ImGui::EndMenu();
+  }
+
+  ImGui::Separator();
   ImGui::PushItemWidth(ImGui::GetFontSize() * 10.0f);
+  constexpr auto clamp = ImGuiSliderFlags_AlwaysClamp;
 
-  changed |= ImGui::SliderFloat("Rounding", &desc_.theme.rounding, 0.0f, 10.0f,
-                                "%.1f");
-  changed |=
-      ImGui::SliderFloat("Alpha", &desc_.theme.alpha, 0.35f, 1.0f, "%.2f");
-
-  ImGui::PopItemWidth();
-
-  ImGui::SeparatorText("Density");
-  if (ImGui::MenuItem("Compact", nullptr,
-                      desc_.theme.density == ThemeDensity::Compact)) {
-    desc_.theme.density = ThemeDensity::Compact;
-    changed = true;
-  }
-  if (ImGui::MenuItem("Comfortable", nullptr,
-                      desc_.theme.density == ThemeDensity::Comfortable)) {
-    desc_.theme.density = ThemeDensity::Comfortable;
-    changed = true;
-  }
-
-  ImGui::SeparatorText("Typography");
-  ImGui::PushItemWidth(ImGui::GetFontSize() * 10.0f);
-  ImGui::SliderFloat("UI scale", &desc_.theme.scale, 0.75f, 2.0f, "%.2fx");
+  ImGui::SliderFloat("UI scale", &theme.scale, 0.75f, 2.0f, "%.2fx", clamp);
   changed |= ImGui::IsItemDeactivatedAfterEdit();
+  ImGui::SliderFloat("Text size", &theme.textScale, ThemeDesc::minTextScale,
+                     ThemeDesc::maxTextScale, "%.2fx", clamp);
+  changed |= ImGui::IsItemDeactivatedAfterEdit();
+  changed |= ImGui::SliderFloat("Rounding", &theme.rounding, 0.0f, 10.0f,
+                                "%.1f", clamp);
+  changed |=
+      ImGui::SliderFloat("Opacity", &theme.alpha, 0.35f, 1.0f, "%.2f", clamp);
+
   ImGui::PopItemWidth();
+  changed |= ImGui::Checkbox("Control borders", &theme.controlBorders);
+
+  ImGui::Separator();
+  if (ImGui::MenuItem("Reset appearance")) {
+    theme = ThemeDesc{};
+    changed = true;
+  }
 
   if (changed) {
     theme_dirty_ = true;

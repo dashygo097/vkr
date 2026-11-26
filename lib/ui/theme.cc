@@ -5,10 +5,10 @@ namespace vkr::ui {
 
 auto Theme::accentColor(ThemeAccent accent) noexcept -> ImVec4 {
   switch (accent) {
-  case ThemeAccent::Blue:
-    return ImVec4{0.32f, 0.60f, 0.94f, 1.00f};
   case ThemeAccent::Red:
     return ImVec4{0.95f, 0.25f, 0.25f, 1.00f};
+  case ThemeAccent::Blue:
+    return ImVec4{0.32f, 0.60f, 0.94f, 1.00f};
   case ThemeAccent::Green:
     return ImVec4{0.25f, 0.80f, 0.45f, 1.00f};
   case ThemeAccent::Purple:
@@ -38,104 +38,122 @@ auto Theme::accentActiveColor(ThemeAccent accent) noexcept -> ImVec4 {
   return color;
 }
 
-void Theme::applyDarkBase(ImGuiStyle &style) {
+namespace {
+
+auto srgbToLinear(float value) -> float {
+  return value <= 0.04045f ? value / 12.92f
+                           : std::pow((value + 0.055f) / 1.055f, 2.4f);
+}
+
+auto linearToSrgb(float value) -> float {
+  return value <= 0.0031308f ? value * 12.92f
+                             : 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
+}
+
+auto color(uint32_t rgb, float alpha = 1.0f) -> ImVec4 {
+  return {((rgb >> 16) & 0xff) / 255.0f, ((rgb >> 8) & 0xff) / 255.0f,
+          (rgb & 0xff) / 255.0f, alpha};
+}
+
+auto lightAccentColor(ThemeAccent accent) noexcept -> ImVec4 {
+  switch (accent) {
+  case ThemeAccent::Red:
+    return color(0x550a13);
+  case ThemeAccent::Green:
+    return color(0x07361b);
+  case ThemeAccent::Purple:
+    return color(0x371067);
+  case ThemeAccent::Amber:
+    return color(0x4b2404);
+  case ThemeAccent::Blue:
+    return color(0x071d59);
+  }
+  return color(0x071d59);
+}
+
+struct Palette {
+  ImVec4 text;
+  ImVec4 mutedText;
+  ImVec4 panel;
+  ImVec4 inset;
+  ImVec4 chrome;
+  ImVec4 control;
+  ImVec4 hover;
+  ImVec4 pressed;
+  ImVec4 border;
+};
+
+void applyPalette(ImGuiStyle &style, const Palette &palette) {
   auto &colors = style.Colors;
+  colors[ImGuiCol_Text] = palette.text;
+  colors[ImGuiCol_TextDisabled] = palette.mutedText;
 
-  colors[ImGuiCol_Text] = ImVec4(0.88f, 0.90f, 0.93f, 1.00f);
-  colors[ImGuiCol_TextDisabled] = ImVec4(0.60f, 0.63f, 0.68f, 1.00f);
+  colors[ImGuiCol_WindowBg] = palette.panel;
+  colors[ImGuiCol_ChildBg] = palette.inset;
+  colors[ImGuiCol_PopupBg] = palette.panel;
+  colors[ImGuiCol_MenuBarBg] = palette.chrome;
+  colors[ImGuiCol_TitleBg] = palette.chrome;
+  colors[ImGuiCol_TitleBgActive] = palette.control;
+  colors[ImGuiCol_TitleBgCollapsed] = palette.chrome;
+  colors[ImGuiCol_DockingEmptyBg] = palette.inset;
 
-  colors[ImGuiCol_WindowBg] = ImVec4(0.10f, 0.11f, 0.13f, 1.00f);
-  colors[ImGuiCol_ChildBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
-  colors[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.98f);
+  colors[ImGuiCol_FrameBg] = palette.inset;
+  colors[ImGuiCol_FrameBgHovered] = palette.hover;
+  colors[ImGuiCol_FrameBgActive] = palette.pressed;
+  colors[ImGuiCol_Button] = palette.control;
+  colors[ImGuiCol_ButtonHovered] = palette.hover;
+  colors[ImGuiCol_ButtonActive] = palette.pressed;
+  colors[ImGuiCol_ScrollbarBg] = palette.inset;
+  colors[ImGuiCol_ScrollbarGrab] = palette.border;
+  colors[ImGuiCol_ScrollbarGrabHovered] = palette.hover;
+  colors[ImGuiCol_ScrollbarGrabActive] = palette.pressed;
 
-  colors[ImGuiCol_Border] = ImVec4(0.20f, 0.22f, 0.25f, 1.00f);
-  colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+  colors[ImGuiCol_Tab] = palette.chrome;
+  colors[ImGuiCol_TabDimmed] = palette.chrome;
+  colors[ImGuiCol_TabDimmedSelected] = palette.panel;
+  colors[ImGuiCol_TabSelected] = palette.panel;
+  colors[ImGuiCol_TabHovered] = palette.hover;
+  colors[ImGuiCol_Border] = palette.border;
+  colors[ImGuiCol_BorderShadow] = color(0x000000, 0.0f);
+  colors[ImGuiCol_Separator] = palette.border;
+  colors[ImGuiCol_TableHeaderBg] = palette.control;
+  colors[ImGuiCol_TableBorderStrong] = palette.border;
+  colors[ImGuiCol_TableBorderLight] = palette.border;
+  colors[ImGuiCol_TableRowBgAlt] = palette.inset;
+  colors[ImGuiCol_TreeLines] = palette.border;
+  colors[ImGuiCol_ModalWindowDimBg] = color(0x0a1018, 0.48f);
+}
 
-  colors[ImGuiCol_FrameBg] = ImVec4(0.14f, 0.15f, 0.18f, 1.00f);
-  colors[ImGuiCol_FrameBgHovered] = ImVec4(0.19f, 0.21f, 0.24f, 1.00f);
-  colors[ImGuiCol_FrameBgActive] = ImVec4(0.23f, 0.25f, 0.29f, 1.00f);
+} // namespace
 
-  colors[ImGuiCol_TitleBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
-  colors[ImGuiCol_TitleBgActive] = ImVec4(0.11f, 0.12f, 0.15f, 1.00f);
-  colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.06f, 0.07f, 0.08f, 1.00f);
-
-  colors[ImGuiCol_MenuBarBg] = ImVec4(0.09f, 0.10f, 0.12f, 1.00f);
-  colors[ImGuiCol_ScrollbarBg] = ImVec4(0.06f, 0.07f, 0.08f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.22f, 0.24f, 0.28f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.28f, 0.30f, 0.35f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.34f, 0.36f, 0.42f, 1.00f);
-
-  colors[ImGuiCol_Header] = ImVec4(0.15f, 0.17f, 0.21f, 1.00f);
-  colors[ImGuiCol_HeaderHovered] = ImVec4(0.20f, 0.23f, 0.28f, 1.00f);
-  colors[ImGuiCol_HeaderActive] = ImVec4(0.24f, 0.27f, 0.33f, 1.00f);
-
-  colors[ImGuiCol_Tab] = ImVec4(0.11f, 0.12f, 0.15f, 1.00f);
-  colors[ImGuiCol_TabHovered] = ImVec4(0.20f, 0.23f, 0.28f, 1.00f);
-  colors[ImGuiCol_TabSelected] = ImVec4(0.19f, 0.21f, 0.24f, 1.00f);
-  colors[ImGuiCol_TabDimmed] = ImVec4(0.10f, 0.11f, 0.13f, 1.00f);
-  colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.14f, 0.15f, 0.18f, 1.00f);
-
-  colors[ImGuiCol_DockingPreview] = ImVec4(0.32f, 0.60f, 0.94f, 0.45f);
-  colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.05f, 0.06f, 0.07f, 1.00f);
-  colors[ImGuiCol_Separator] = colors[ImGuiCol_Border];
-  colors[ImGuiCol_TableHeaderBg] = colors[ImGuiCol_FrameBg];
-  colors[ImGuiCol_TableBorderStrong] = colors[ImGuiCol_Border];
-  colors[ImGuiCol_TableBorderLight] = ImVec4(0.16f, 0.18f, 0.21f, 1.0f);
-  colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
-  colors[ImGuiCol_TreeLines] = colors[ImGuiCol_Border];
+void Theme::applyDarkBase(ImGuiStyle &style) {
+  const Palette palette{
+      /*text=*/color(0xe7edf6),
+      /*mutedText=*/color(0xa2afc1),
+      /*panel=*/color(0x212731),
+      /*inset=*/color(0x171c24),
+      /*chrome=*/color(0x191f28),
+      /*control=*/color(0x2e3846),
+      /*hover=*/color(0x3d4a5c),
+      /*pressed=*/color(0x46586e),
+      /*border=*/color(0x364251),
+  };
+  applyPalette(style, palette);
 }
 
 void Theme::applyLightBase(ImGuiStyle &style) {
-  auto &colors = style.Colors;
-
-  colors[ImGuiCol_Text] = ImVec4(0.06f, 0.08f, 0.12f, 1.00f);
-  colors[ImGuiCol_TextDisabled] = ImVec4(0.30f, 0.34f, 0.41f, 1.00f);
-
-  colors[ImGuiCol_WindowBg] = ImVec4(0.95f, 0.96f, 0.97f, 1.00f);
-  colors[ImGuiCol_ChildBg] = ImVec4(0.98f, 0.98f, 0.99f, 1.00f);
-  colors[ImGuiCol_PopupBg] = ImVec4(0.99f, 0.99f, 1.00f, 0.98f);
-
-  colors[ImGuiCol_Border] = ImVec4(0.76f, 0.79f, 0.83f, 1.00f);
-  colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-
-  colors[ImGuiCol_FrameBg] = ImVec4(0.89f, 0.91f, 0.94f, 1.00f);
-  colors[ImGuiCol_FrameBgHovered] = ImVec4(0.86f, 0.89f, 0.93f, 1.00f);
-  colors[ImGuiCol_FrameBgActive] = ImVec4(0.79f, 0.83f, 0.88f, 1.00f);
-
-  colors[ImGuiCol_TitleBg] = ImVec4(0.91f, 0.93f, 0.95f, 1.00f);
-  colors[ImGuiCol_TitleBgActive] = ImVec4(0.87f, 0.90f, 0.93f, 1.00f);
-  colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.92f, 0.94f, 0.96f, 1.00f);
-
-  colors[ImGuiCol_MenuBarBg] = ImVec4(0.91f, 0.93f, 0.95f, 1.00f);
-  colors[ImGuiCol_ScrollbarBg] = ImVec4(0.92f, 0.94f, 0.96f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.45f, 0.51f, 0.61f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.36f, 0.43f, 0.55f, 1.00f);
-  colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.30f, 0.37f, 0.49f, 1.00f);
-
-  colors[ImGuiCol_Header] = ImVec4(0.86f, 0.89f, 0.93f, 1.00f);
-  colors[ImGuiCol_HeaderHovered] = ImVec4(0.81f, 0.85f, 0.90f, 1.00f);
-  colors[ImGuiCol_HeaderActive] = ImVec4(0.76f, 0.81f, 0.87f, 1.00f);
-
-  colors[ImGuiCol_Tab] = ImVec4(0.86f, 0.89f, 0.93f, 1.00f);
-  colors[ImGuiCol_TabHovered] = ImVec4(0.81f, 0.86f, 0.93f, 1.00f);
-  colors[ImGuiCol_TabSelected] = ImVec4(0.98f, 0.98f, 0.99f, 1.00f);
-  colors[ImGuiCol_TabDimmed] = ImVec4(0.92f, 0.94f, 0.96f, 1.00f);
-  colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.95f, 0.96f, 0.98f, 1.00f);
-
-  colors[ImGuiCol_TableHeaderBg] = ImVec4(0.88f, 0.91f, 0.94f, 1.00f);
-  colors[ImGuiCol_TableBorderStrong] = ImVec4(0.73f, 0.77f, 0.82f, 1.00f);
-  colors[ImGuiCol_TableBorderLight] = ImVec4(0.84f, 0.87f, 0.91f, 1.00f);
-  colors[ImGuiCol_TableRowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-  colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.28f, 0.36f, 0.48f, 0.04f);
-
-  colors[ImGuiCol_DockingPreview] = ImVec4(0.20f, 0.45f, 0.90f, 0.35f);
-  colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.92f, 0.94f, 0.96f, 1.00f);
-  colors[ImGuiCol_Separator] = ImVec4(0.73f, 0.77f, 0.82f, 1.00f);
-  colors[ImGuiCol_InputTextCursor] = ImVec4(0.08f, 0.11f, 0.16f, 1.00f);
-  colors[ImGuiCol_TextLink] = ImVec4(0.06f, 0.23f, 0.58f, 1.00f);
-  colors[ImGuiCol_TreeLines] = ImVec4(0.36f, 0.43f, 0.54f, 1.00f);
-  colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.20f, 0.24f, 0.31f, 0.25f);
-  colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.20f, 0.24f, 0.31f, 0.35f);
+  const Palette palette{
+      /*text=*/color(0x070c16),
+      /*mutedText=*/color(0x172132),
+      /*panel=*/color(0xbec7d3),
+      /*inset=*/color(0xafbbca),
+      /*chrome=*/color(0x9eacbe),
+      /*control=*/color(0xa0afc1),
+      /*hover=*/color(0x91a2b8),
+      /*pressed=*/color(0x8296af),
+      /*border=*/color(0x63748a),
+  };
+  applyPalette(style, palette);
 }
 
 auto Theme::loadFonts() -> std::pair<std::reference_wrapper<ImFont>,
@@ -157,22 +175,21 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   style = ImGuiStyle{};
   if (config.dark) {
     ImGui::StyleColorsDark(&style);
-  } else {
-    ImGui::StyleColorsLight(&style);
-  }
-
-  if (config.dark) {
     applyDarkBase(style);
   } else {
+    ImGui::StyleColorsLight(&style);
     applyLightBase(style);
   }
 
-  const ImVec4 accent = accentColor(config.accent);
-  const ImVec4 accentHover = accentHoverColor(config.accent);
-  const ImVec4 accentActive = accentActiveColor(config.accent);
-  const float headerAlpha = config.dark ? 0.18f : 0.12f;
-  const float headerHoverAlpha = config.dark ? 0.24f : 0.16f;
-  const float headerActiveAlpha = config.dark ? 0.32f : 0.22f;
+  const ImVec4 accent = config.dark ? accentColor(config.accent)
+                                    : lightAccentColor(config.accent);
+  const ImVec4 accentHover =
+      config.dark ? accentHoverColor(config.accent) : accent;
+  const ImVec4 accentActive = config.dark ? accentActiveColor(config.accent)
+                                          : style.Colors[ImGuiCol_Text];
+  const float headerAlpha = config.dark ? 0.18f : 0.14f;
+  const float headerHoverAlpha = config.dark ? 0.24f : 0.23f;
+  const float headerActiveAlpha = 0.32f;
   const float selectionAlpha = config.dark ? 0.30f : 0.22f;
 
   auto &colors = style.Colors;
@@ -180,10 +197,8 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   colors[ImGuiCol_CheckMark] = accent;
   colors[ImGuiCol_SliderGrab] = accent;
   colors[ImGuiCol_SliderGrabActive] = accentActive;
-
-  colors[ImGuiCol_Button] = colors[ImGuiCol_FrameBg];
-  colors[ImGuiCol_ButtonHovered] = colors[ImGuiCol_FrameBgHovered];
-  colors[ImGuiCol_ButtonActive] = colors[ImGuiCol_FrameBgActive];
+  colors[ImGuiCol_PlotLines] = accent;
+  colors[ImGuiCol_PlotLinesHovered] = config.dark ? accentHover : accentActive;
 
   colors[ImGuiCol_SeparatorHovered] = accentHover;
   colors[ImGuiCol_SeparatorActive] = accentActive;
@@ -200,13 +215,10 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   colors[ImGuiCol_HeaderActive] =
       ImVec4(accent.x, accent.y, accent.z, headerActiveAlpha);
 
-  colors[ImGuiCol_TabHovered] = colors[ImGuiCol_FrameBgHovered];
-  colors[ImGuiCol_TabSelected] = colors[ImGuiCol_WindowBg];
-  colors[ImGuiCol_TabDimmedSelected] = colors[ImGuiCol_WindowBg];
   colors[ImGuiCol_TabSelectedOverline] =
-      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.80f : 0.65f);
+      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.80f : 0.90f);
   colors[ImGuiCol_TabDimmedSelectedOverline] =
-      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.45f : 0.38f);
+      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.45f : 0.65f);
 
   colors[ImGuiCol_DockingPreview] = ImVec4(accent.x, accent.y, accent.z, 0.45f);
   colors[ImGuiCol_TextSelectedBg] =
@@ -235,7 +247,7 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   style.GrabMinSize = compact ? 10.0f : 12.0f;
   style.TabBarBorderSize = 0.0f;
   style.TabBarOverlineSize = 2.0f;
-  style.DockingSeparatorSize = compact ? 2.0f : 3.0f;
+  style.DockingSeparatorSize = 2.0f;
   style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
   style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
   style.SelectableTextAlign = ImVec2(0.0f, 0.5f);
@@ -245,14 +257,35 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
 
   style.WindowBorderSize = 0.0f;
   style.ChildBorderSize = 0.0f;
-  style.FrameBorderSize = 0.0f;
+  style.FrameBorderSize = config.controlBorders ? 1.0f : 0.0f;
   style.PopupBorderSize = 1.0f;
   style.TabBorderSize = 0.0f;
+  style.SeparatorTextAlign = ImVec2(0.0f, 0.5f);
 
-  style.FontSizeBase = 15.0f;
+  style.FontSizeBase = 15.0f * config.textScale;
   style.FontScaleMain = config.scale;
   style.FontScaleDpi = dpiScale;
   style.ScaleAllSizes(config.scale * dpiScale);
+}
+
+void Theme::applyForColorSpace(const ThemeDesc &config, float dpiScale,
+                               ThemeColorSpace targetColorSpace) {
+  apply(config, dpiScale);
+  // The original dark palette uses sRGB values. The light palette was
+  // tuned in linear RGB against an sRGB render target.
+  const auto paletteColorSpace =
+      config.dark ? ThemeColorSpace::Srgb : ThemeColorSpace::Linear;
+  if (paletteColorSpace == targetColorSpace) {
+    return;
+  }
+
+  const auto convert =
+      targetColorSpace == ThemeColorSpace::Linear ? srgbToLinear : linearToSrgb;
+  for (auto &color : ImGui::GetStyle().Colors) {
+    color.x = convert(color.x);
+    color.y = convert(color.y);
+    color.z = convert(color.z);
+  }
 }
 
 } // namespace vkr::ui

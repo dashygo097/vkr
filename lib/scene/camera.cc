@@ -42,6 +42,10 @@ void Camera::aspect(float ratio) {
 }
 
 void Camera::track() {
+  track({true, input_.isMouseButtonDown(util::mouseButton::left), true});
+}
+
+void Camera::track(const CameraInput &enabled) {
   if (!created_) {
     VKR_SCENE_ERROR("Camera tracked before create");
   }
@@ -50,7 +54,26 @@ void Camera::track() {
     return;
   }
 
-  auto deltaTime = timer_.deltaTime();
+  if (enabled.keyboard) {
+    trackKeyboard();
+  }
+  if (enabled.zoom) {
+    updateZoom(static_cast<float>(input_.scrollOffset().y));
+  }
+
+  const auto cursor = input_.cursorPosition();
+  const auto x = static_cast<float>(cursor.x);
+  const auto y = static_cast<float>(cursor.y);
+  if (enabled.rotate && !desc_.firstMouse) {
+    mouseMove(x - desc_.lastX, desc_.lastY - y);
+  }
+  desc_.lastX = x;
+  desc_.lastY = y;
+  desc_.firstMouse = false;
+}
+
+void Camera::trackKeyboard() {
+  const float deltaTime = timer_.deltaTime();
 
   if (input_.isKeyDown(util::key::w)) {
     moveForward(deltaTime);
@@ -69,25 +92,6 @@ void Camera::track() {
   }
   if (input_.isKeyDown(util::key::leftShift)) {
     moveDown(deltaTime);
-  }
-
-  updateZoom(static_cast<float>(input_.scrollOffset().y));
-
-  const auto cursor = input_.cursorPosition();
-  if (desc_.firstMouse) {
-    desc_.lastX = static_cast<float>(cursor.x);
-    desc_.lastY = static_cast<float>(cursor.y);
-    desc_.firstMouse = false;
-    return;
-  }
-  auto xoffset = static_cast<float>(cursor.x - desc_.lastX);
-  auto yoffset = static_cast<float>(desc_.lastY - cursor.y);
-
-  desc_.lastX = static_cast<float>(cursor.x);
-  desc_.lastY = static_cast<float>(cursor.y);
-
-  if (input_.isMouseButtonDown(util::mouseButton::left)) {
-    mouseMove(xoffset, yoffset);
   }
 }
 

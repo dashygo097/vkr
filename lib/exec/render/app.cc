@@ -130,13 +130,6 @@ void RenderApplication::mainLoop() {
       }
     }
 
-    camera_->lock(ui().layoutMode() == ui::LayoutMode::Standard &&
-                  !ui().viewportFocused());
-
-    if (!camera_->isLocked()) {
-      camera_->track();
-    }
-
     timer_->update();
     drawFrame();
 
@@ -154,6 +147,8 @@ void RenderApplication::drawFrame() {
     return;
   }
 
+  ui().beginFrame();
+  camera_->track(ui().cameraInput());
   onDraw();
   executor_->beginProfileScope("render_graph");
   graph_->record();
@@ -186,6 +181,8 @@ void RenderApplication::recreateSwapchain() {
     return;
   }
 
+  const bool restoreViewportFocus =
+      ui().layoutMode() == ui::LayoutMode::Standard && ui().viewportFocused();
   ctx.ui = ui().desc();
   ui_.reset();
   graph_->destroy();
@@ -203,6 +200,9 @@ void RenderApplication::recreateSwapchain() {
   graph_->compile();
   graph_->create();
   ui_ = uiPass.ui();
+  if (restoreViewportFocus) {
+    ui().requestViewportFocus();
+  }
 }
 
 void RenderApplication::loadSnapshot() {
