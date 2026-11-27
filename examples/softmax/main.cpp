@@ -20,18 +20,21 @@ auto main(int, char **) -> int {
   instDesc.name = "softmax";
   instDesc.version = VK_MAKE_VERSION(1, 0, 0);
 
-  Instance instance{instDesc};
+  Instance instance;
+  instance.update(instDesc);
 
   // device
   DeviceDesc deviceDesc{};
 
-  Device device{instance, deviceDesc};
+  Device device{instance};
+  device.update(deviceDesc);
 
   // command pool
   CommandPoolDesc commandPoolDesc{};
   commandPoolDesc.queueRole = CommandQueueRole::Compute;
 
-  CommandPool commandPool{device, commandPoolDesc};
+  CommandPool commandPool{device};
+  commandPool.update(commandPoolDesc);
 
   // buffers
   constexpr uint32_t ElementCount = 4096;

@@ -3,18 +3,21 @@
 #include "vkr/util/runtime_path.hh"
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace vkr::util {
 
-AssetSystem::AssetSystem(const AssetDesc &desc) : desc_(desc) {
-  if (!desc_.isValid()) {
+void AssetSystem::update(const AssetDesc &desc) {
+  if (!desc.isValid()) {
     VKR_UTIL_ERROR("Invalid asset descriptor");
   }
 
-  auto appRoot = std::filesystem::path(desc_.appRoot);
+  auto resolved = desc;
+  const auto appRoot = std::filesystem::path(desc.appRoot);
   if (appRoot.is_relative()) {
-    desc_.appRoot = (executableDir() / appRoot).lexically_normal().string();
+    resolved.appRoot = (executableDir() / appRoot).lexically_normal().string();
   }
+  desc_ = std::move(resolved);
 
   VKR_UTIL_INFO(
       "Asset app root: {}",

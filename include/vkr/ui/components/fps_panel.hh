@@ -22,6 +22,7 @@ public:
 private:
   void render() override;
   void renderFrameLimit();
+  void renderHistory(float budget, float ceiling);
 
   // dependencies
   util::Timer &timer_;
@@ -32,5 +33,6 @@ private:
   uint32_t sample_count_{0};
   uint64_t last_sampled_frame_{0};
   float max_fps_edit_{60.0f};
+  bool paused_{false};
 };
 } // namespace vkr::ui

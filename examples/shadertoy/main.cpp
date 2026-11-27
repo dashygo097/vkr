@@ -160,26 +160,19 @@ private:
   }
 
   [[nodiscard]] auto viewportMousePosition() const -> glm::vec2 {
-    const auto cursor = inputTracer().cursorPosition();
-
-    if (ui().layoutMode() == vkr::ui::LayoutMode::FullScreen) {
-      return {static_cast<float>(cursor.x),
-              static_cast<float>(ctx.window.height - cursor.y)};
-    }
-
     const auto viewport = ui().viewport();
-    if (!ui().viewportFocused() || viewport.width <= 0.0f ||
-        viewport.height <= 0.0f) {
+    if (viewport.width <= 0.0f || viewport.height <= 0.0f) {
       return {0.0f, 0.0f};
     }
 
+    const auto cursor = inputTracer().cursorPosition();
+    const auto extent = swapchain().extent2D();
     const float localX = static_cast<float>(cursor.x) - viewport.x;
     const float localY = static_cast<float>(cursor.y) - viewport.y;
     const float scaledX =
-        localX * static_cast<float>(ctx.window.width) / viewport.width;
+        localX * static_cast<float>(extent.width) / viewport.width;
     const float scaledY = (viewport.height - localY) *
-                          static_cast<float>(ctx.window.height) /
-                          viewport.height;
+                          static_cast<float>(extent.height) / viewport.height;
 
     return {scaledX, scaledY};
   }
@@ -271,10 +264,11 @@ private:
                                         : 0;
     const float shadertoyTime = timer().elapsedTime() - shadertoy_time_offset_;
 
+    const auto extent = swapchain().extent2D();
+    const auto width = static_cast<float>(extent.width);
+    const auto height = static_cast<float>(extent.height);
     UniformBufferShaderToyObject ubo{};
-    ubo.iResolution = glm::vec3(static_cast<float>(ctx.window.width),
-                                static_cast<float>(ctx.window.height),
-                                static_cast<float>(ctx.window.ratio()));
+    ubo.iResolution = glm::vec3(width, height, width / height);
     ubo.iTime = shadertoyTime;
     ubo.iTimeDelta = timer().deltaTime();
     ubo.iFrameRate = timer().fps();
@@ -288,8 +282,8 @@ private:
     ubo.iChannelTime = glm::vec4(shadertoyTime);
 
     const glm::vec4 channelResolution{
-        static_cast<float>(ctx.window.width),
-        static_cast<float>(ctx.window.height),
+        width,
+        height,
         1.0f,
         0.0f,
     };
@@ -310,7 +304,7 @@ private:
         .locked = true,
     };
 
-    ctx.ui.viewportFlipY = true;
+    ctx.ui.emplace().viewportFlipY = true;
   }
 };
 

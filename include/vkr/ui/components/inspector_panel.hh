@@ -18,13 +18,15 @@ class TexturePreview;
 
 class InspectorPanel final : public UiComponent {
 public:
-  InspectorPanel(const core::Device &device, const pipe::RenderPass &renderPass,
+  InspectorPanel(const core::Device &device,
                  const std::vector<core::CommandBuffer> &commandBuffers,
-                 const scene::Scene &scene, const exec::Graph &graph,
-                 const Selection &selection,
+                 const scene::Scene &scene, const Selection &selection,
                  std::function<void(Selection)> onSelect);
   ~InspectorPanel() override;
 
+  void attachPresentation(const pipe::RenderPass &renderPass,
+                          const exec::Graph &graph);
+  void detachPresentation() noexcept;
   void prepare(uint32_t frameIndex);
 
 private:
@@ -32,11 +34,13 @@ private:
   void renderResource();
   void renderPass();
 
+  const core::Device &device_;
+  const std::vector<core::CommandBuffer> &command_buffers_;
   const scene::Scene &scene_;
-  const exec::Graph &graph_;
   const Selection &selection_;
   std::function<void(Selection)> on_select_;
   std::unique_ptr<TexturePreview> texture_preview_;
+  std::optional<std::reference_wrapper<const exec::Graph>> graph_{};
 
   // Resolved once per pass selection, not once per UI frame.
   struct PassEntry {

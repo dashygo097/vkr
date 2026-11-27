@@ -2,63 +2,74 @@
 #include "vkr/logger.hh"
 
 namespace vkr::core {
-CommandPool::CommandPool(const Device &device, const CommandPoolDesc &desc)
-    : device_(device), desc_(desc) {
-  VKR_CORE_INFO("Creating command pool...");
+CommandPool::CommandPool(const Device &device) : device_(device) {}
 
-  if (!desc_.isValid()) {
+void CommandPool::update(const CommandPoolDesc &desc) {
+  if (vk_command_pool_ != VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Command pool is already initialized");
+  }
+  if (device_.device() == VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Command pool requires an initialized device");
+  }
+  if (!desc.isValid()) {
     VKR_CORE_ERROR("Invalid command pool descriptor");
   }
 
-  resolveQueue();
+  uint32_t family = VK_QUEUE_FAMILY_IGNORED;
+  VkQueue queue = VK_NULL_HANDLE;
+  switch (desc.queueRole) {
+  case CommandQueueRole::Graphics:
+    if (!device_.supportsGraphics()) {
+      VKR_CORE_ERROR("Cannot create graphics command pool: unsupported queue");
+    }
+    family = device_.graphicsFamily();
+    queue = device_.graphicsQueue();
+    break;
+  case CommandQueueRole::Compute:
+    if (!device_.supportsCompute()) {
+      VKR_CORE_ERROR("Cannot create compute command pool: unsupported queue");
+    }
+    family = device_.computeFamily();
+    queue = device_.computeQueue();
+    break;
+  case CommandQueueRole::Transfer:
+    if (!device_.supportsTransfer()) {
+      VKR_CORE_ERROR("Cannot create transfer command pool: unsupported queue");
+    }
+    family = device_.transferFamily();
+    queue = device_.transferQueue();
+    break;
+  }
 
   VkCommandPoolCreateInfo poolInfo{};
   poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-  poolInfo.flags = desc_.flags;
-  poolInfo.queueFamilyIndex = queue_family_;
+  poolInfo.flags = desc.flags;
+  poolInfo.queueFamilyIndex = family;
 
-  if (vkCreateCommandPool(device_.device(), &poolInfo, nullptr,
-                          &vk_command_pool_) != VK_SUCCESS) {
+  VkCommandPool pool{VK_NULL_HANDLE};
+  if (vkCreateCommandPool(device_.device(), &poolInfo, nullptr, &pool) !=
+      VK_SUCCESS) {
     VKR_CORE_ERROR("Failed to create command pool!");
   }
 
+  vk_command_pool_ = pool;
+  queue_role_ = desc.queueRole;
+  flags_ = desc.flags;
+  queue_family_ = family;
+  queue_ = queue;
   VKR_CORE_INFO("Command pool created successfully.");
 }
 
 CommandPool::~CommandPool() {
   if (vk_command_pool_ != VK_NULL_HANDLE) {
     vkDestroyCommandPool(device_.device(), vk_command_pool_, nullptr);
-    vk_command_pool_ = VK_NULL_HANDLE;
-  }
-}
-
-void CommandPool::resolveQueue() {
-  switch (desc_.queueRole) {
-  case CommandQueueRole::Graphics:
-    if (!device_.supportsGraphics()) {
-      VKR_CORE_ERROR("Cannot create graphics command pool: unsupported queue");
-    }
-    queue_family_ = device_.graphicsFamily();
-    queue_ = device_.graphicsQueue();
-    break;
-  case CommandQueueRole::Compute:
-    if (!device_.supportsCompute()) {
-      VKR_CORE_ERROR("Cannot create compute command pool: unsupported queue");
-    }
-    queue_family_ = device_.computeFamily();
-    queue_ = device_.computeQueue();
-    break;
-  case CommandQueueRole::Transfer:
-    if (!device_.supportsTransfer()) {
-      VKR_CORE_ERROR("Cannot create transfer command pool: unsupported queue");
-    }
-    queue_family_ = device_.transferFamily();
-    queue_ = device_.transferQueue();
-    break;
   }
 }
 
 auto CommandPool::allocate() const -> CommandBuffer {
+  if (vk_command_pool_ == VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Command pool is not initialized");
+  }
   CommandBuffer buffer{device_, *this};
 
   VkCommandBufferAllocateInfo info{};
@@ -76,6 +87,9 @@ auto CommandPool::allocate() const -> CommandBuffer {
 }
 
 auto CommandPool::allocate(uint32_t count) const -> std::vector<CommandBuffer> {
+  if (vk_command_pool_ == VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Command pool is not initialized");
+  }
   if (count == 0) {
     VKR_CORE_ERROR("Command buffer count must be nonzero");
   }

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "vkr/core/window.hh"
 #include "vkr/util/input_tracer.hh"
 #include "vkr/util/timer.hh"
+#include <cmath>
 #include <glm/common.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -19,47 +19,49 @@ struct CameraDesc {
   float nearPlane{0.1f};
   float farPlane{1000.0f};
 
-  // states
+  // Initial pose
   glm::vec3 pos{0.0f, 0.0f, 0.0f};
-  glm::vec3 front{0.0f, 0.0f, -1.0f};
-  glm::vec3 up{0.0f, 1.0f, 0.0f};
-  glm::vec3 right{1.0f, 0.0f, 0.0f};
   glm::vec3 worldUp{0.0f, 1.0f, 0.0f};
   float yaw{-90.0f};
   float pitch{0.0f};
 
-  // not serialized states
-  bool firstMouse{true};
-  float lastX{0.0f};
-  float lastY{0.0f};
-
   [[nodiscard]] auto isValid() const noexcept -> bool {
-    return nearPlane > 0.0f && farPlane > nearPlane;
-  }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("locked", locked);
-    ar("movementSpeed", movementSpeed);
-    ar("mouseSensitivity", mouseSensitivity);
-    ar("fov", fov);
-    ar("aspectRatio", aspectRatio);
-    ar("nearPlane", nearPlane);
-    ar("farPlane", farPlane);
-
-    ar("pos", pos);
-    ar("front", front);
-    ar("up", up);
-    ar("right", right);
-    ar("worldUp", worldUp);
-    ar("yaw", yaw);
-    ar("pitch", pitch);
+    const auto upLengthSquared = glm::dot(worldUp, worldUp);
+    return std::isfinite(nearPlane) && std::isfinite(farPlane) &&
+           nearPlane > 0.0f && farPlane > nearPlane && std::isfinite(fov) &&
+           fov > 0.0f && fov < 180.0f && std::isfinite(aspectRatio) &&
+           aspectRatio >= 0.0f && std::isfinite(movementSpeed) &&
+           std::isfinite(mouseSensitivity) && std::isfinite(pos.x) &&
+           std::isfinite(pos.y) && std::isfinite(pos.z) && std::isfinite(yaw) &&
+           std::isfinite(pitch) && std::isfinite(upLengthSquared) &&
+           upLengthSquared > 0.0f;
   }
 };
 
-struct CameraInput {
-  bool keyboard{false};
-  bool rotate{false};
-  bool zoom{false};
+struct CameraSnapshot {
+  bool locked{false};
+  float movementSpeed{0.0f};
+  float mouseSensitivity{0.0f};
+  float fov{45.0f};
+  float aspectRatio{0.0f};
+  float nearPlane{0.1f};
+  float farPlane{1000.0f};
+  glm::vec3 pos{0.0f, 0.0f, 0.0f};
+  glm::vec3 worldUp{0.0f, 1.0f, 0.0f};
+  float yaw{-90.0f};
+  float pitch{0.0f};
+
+  [[nodiscard]] auto isValid() const noexcept -> bool {
+    const auto upLengthSquared = glm::dot(worldUp, worldUp);
+    return std::isfinite(nearPlane) && std::isfinite(farPlane) &&
+           nearPlane > 0.0f && farPlane > nearPlane && std::isfinite(fov) &&
+           fov > 0.0f && fov < 180.0f && std::isfinite(aspectRatio) &&
+           aspectRatio >= 0.0f && std::isfinite(movementSpeed) &&
+           std::isfinite(mouseSensitivity) && std::isfinite(pos.x) &&
+           std::isfinite(pos.y) && std::isfinite(pos.z) && std::isfinite(yaw) &&
+           std::isfinite(pitch) && std::isfinite(upLengthSquared) &&
+           upLengthSquared > 0.0f;
+  }
 };
 
 class Camera {
@@ -74,105 +76,54 @@ public:
   void destroy() noexcept;
   void update(const CameraDesc &desc);
   void track();
-  void track(const CameraInput &enabled);
   void aspect(float ratio);
+  void zoom(float scrollOffset);
 
   [[nodiscard]] auto valid() const noexcept -> bool { return created_; }
 
-  [[nodiscard]] auto desc() const noexcept -> const CameraDesc & {
-    return desc_;
-  }
+  void restore(const CameraSnapshot &snapshot);
+  [[nodiscard]] auto snapshot() const noexcept -> CameraSnapshot;
 
-  [[nodiscard]] auto pos() const noexcept -> glm::vec3 { return desc_.pos; }
+  [[nodiscard]] auto pos() const noexcept -> glm::vec3 { return position_; }
+  [[nodiscard]] auto front() const noexcept -> glm::vec3 { return front_; }
+  [[nodiscard]] auto up() const noexcept -> glm::vec3 { return up_; }
   [[nodiscard]] auto view() const -> glm::mat4 {
-    return glm::lookAt(desc_.pos, desc_.pos + desc_.front, desc_.up);
+    return glm::lookAt(position_, position_ + front_, up_);
   }
   [[nodiscard]] auto proj() const -> glm::mat4 {
-    glm::mat4 proj =
-        glm::perspective(glm::radians(desc_.fov), desc_.aspectRatio,
-                         desc_.nearPlane, desc_.farPlane);
+    glm::mat4 proj = glm::perspective(glm::radians(fov_), aspect_ratio_,
+                                      near_plane_, far_plane_);
     proj[1][1] *= -1;
     return proj;
   }
 
-  void mouseMove(float xOffset, float yOffset) {
-    desc_.yaw += xOffset * desc_.mouseSensitivity;
-    desc_.pitch += yOffset * desc_.mouseSensitivity;
-
-    if (desc_.pitch > 89.0f) {
-      desc_.pitch = 89.0f;
-    }
-    if (desc_.pitch < -89.0f) {
-      desc_.pitch = -89.0f;
-    }
-
-    updateVectors();
-  };
-
-  void moveForward(float deltaTime) {
-    desc_.pos += desc_.front * desc_.movementSpeed * deltaTime;
-  }
-
-  void moveBackward(float deltaTime) {
-    desc_.pos -= desc_.front * desc_.movementSpeed * deltaTime;
-  }
-
-  void moveLeft(float deltaTime) {
-    desc_.pos -= desc_.right * desc_.movementSpeed * deltaTime;
-  }
-
-  void moveRight(float deltaTime) {
-    desc_.pos += desc_.right * desc_.movementSpeed * deltaTime;
-  }
-
-  void moveUp(float deltaTime) {
-    desc_.pos += desc_.worldUp * desc_.movementSpeed * deltaTime;
-  }
-
-  void moveDown(float deltaTime) {
-    desc_.pos -= desc_.worldUp * desc_.movementSpeed * deltaTime;
-  }
-
-  void toggleLock() noexcept { lock(!desc_.locked); }
-
-  void lock(bool locked) noexcept {
-    if (desc_.locked == locked) {
-      return;
-    }
-
-    desc_.locked = locked;
-    desc_.firstMouse = true;
-  }
-
-  [[nodiscard]] auto isLocked() const noexcept -> bool { return desc_.locked; }
+  [[nodiscard]] auto isLocked() const noexcept -> bool { return locked_; }
 
 private:
   // dependencies
   const util::Timer &timer_;
   const util::InputTracer &input_;
 
-  // components
-  CameraDesc desc_{};
+  bool locked_{false};
+  float movement_speed_{0.0f};
+  float mouse_sensitivity_{0.0f};
+  float fov_{45.0f};
+  float aspect_ratio_{0.0f};
+  float near_plane_{0.1f};
+  float far_plane_{1000.0f};
 
-  // status
+  glm::vec3 position_{0.0f, 0.0f, 0.0f};
+  glm::vec3 front_{0.0f, 0.0f, -1.0f};
+  glm::vec3 up_{0.0f, 1.0f, 0.0f};
+  glm::vec3 right_{1.0f, 0.0f, 0.0f};
+  glm::vec3 world_up_{0.0f, 1.0f, 0.0f};
+  float yaw_{-90.0f};
+  float pitch_{0.0f};
+
   bool created_{false};
 
   // helpers
-  void updateVectors() {
-    glm::vec3 frontTemp;
-    frontTemp.x =
-        std::cos(glm::radians(desc_.yaw)) * std::cos(glm::radians(desc_.pitch));
-    frontTemp.y = std::sin(glm::radians(desc_.pitch));
-    frontTemp.z =
-        std::sin(glm::radians(desc_.yaw)) * std::cos(glm::radians(desc_.pitch));
-
-    desc_.front = glm::normalize(frontTemp);
-    desc_.right = glm::normalize(glm::cross(desc_.front, desc_.worldUp));
-    desc_.up = glm::normalize(glm::cross(desc_.right, desc_.front));
-  };
-
-  void trackKeyboard();
-  void updateZoom(float scrollOffset);
+  void updateVectors();
 };
 
 } // namespace vkr::scene

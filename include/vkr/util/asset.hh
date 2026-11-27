@@ -19,19 +19,16 @@ struct AssetDesc {
   [[nodiscard]] auto isValid() const noexcept -> bool {
     return !appRoot.empty() && !userRoot.empty();
   }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("appRoot", appRoot);
-    ar("userRoot", userRoot);
-  }
 };
 
 class AssetSystem {
 public:
-  explicit AssetSystem(const AssetDesc &desc);
+  AssetSystem() = default;
 
   AssetSystem(const AssetSystem &) = delete;
   auto operator=(const AssetSystem &) -> AssetSystem & = delete;
+
+  void update(const AssetDesc &desc);
 
   [[nodiscard]] auto desc() const noexcept -> const AssetDesc & {
     return desc_;

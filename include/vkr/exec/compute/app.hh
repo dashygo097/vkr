@@ -27,14 +27,6 @@ struct ComputeAppDesc {
     return asset.isValid() && instance.isValid() && device.isValid() &&
            commandPool.isValid() && profiler.isValid();
   }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("asset", asset);
-    ar("instance", instance);
-    ar("device", device);
-    ar("commandPool", commandPool);
-    ar("profiler", profiler);
-  }
 };
 
 class ComputeApplication {

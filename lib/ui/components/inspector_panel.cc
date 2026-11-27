@@ -14,25 +14,44 @@
 namespace vkr::ui {
 
 InspectorPanel::InspectorPanel(
-    const core::Device &device, const pipe::RenderPass &renderPass,
+    const core::Device &device,
     const std::vector<core::CommandBuffer> &commandBuffers,
-    const scene::Scene &scene, const exec::Graph &graph,
-    const Selection &selection, std::function<void(Selection)> onSelect)
-    : UiComponent("Inspector"), scene_(scene), graph_(graph),
-      selection_(selection), on_select_(std::move(onSelect)),
-      texture_preview_(std::make_unique<TexturePreview>(
-          device, renderPass, commandBuffers, scene, selection)) {}
+    const scene::Scene &scene, const Selection &selection,
+    std::function<void(Selection)> onSelect)
+    : UiComponent("Inspector"), device_(device),
+      command_buffers_(commandBuffers), scene_(scene), selection_(selection),
+      on_select_(std::move(onSelect)) {}
 
 InspectorPanel::~InspectorPanel() = default;
 
+void InspectorPanel::attachPresentation(const pipe::RenderPass &renderPass,
+                                        const exec::Graph &graph) {
+  texture_preview_ = std::make_unique<TexturePreview>(
+      device_, renderPass, command_buffers_, scene_, selection_);
+  inspected_pass_.reset();
+  graph_ = graph;
+}
+
+void InspectorPanel::detachPresentation() noexcept {
+  inspected_pass_.reset();
+  graph_.reset();
+  texture_preview_.reset();
+}
+
 void InspectorPanel::prepare(uint32_t frameIndex) {
-  texture_preview_->prepare(frameIndex);
+  if (texture_preview_) {
+    texture_preview_->prepare(frameIndex);
+  }
 }
 
 void InspectorPanel::render() {
+  if (!graph_) {
+    return;
+  }
   if (selection_.type == SelectionType::None) {
     inspected_pass_.reset();
-    ImGui::TextDisabled("Select a resource or render pass to inspect.");
+    panelText("Select a resource or render pass to inspect.",
+              ImGuiCol_TextDisabled);
     return;
   }
 
@@ -58,7 +77,7 @@ void InspectorPanel::render() {
   }
   ImGui::TextDisabled("%s", type.data());
   ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
-  ImGui::TextWrapped("%s", selection_.name.c_str());
+  panelText(selection_.name);
   ImGui::PopFont();
   if (ImGui::SmallButton("Copy name")) {
     ImGui::SetClipboardText(selection_.name.c_str());
@@ -225,7 +244,7 @@ void InspectorPanel::renderResource() {
 void InspectorPanel::renderPass() {
   if (!inspected_pass_ ||
       inspected_pass_->pass.get().name() != selection_.name) {
-    const auto pass = graph_.getPass<exec::Pass>(selection_.name);
+    const auto pass = graph_->get().getPass<exec::Pass>(selection_.name);
     if (!pass) {
       inspected_pass_.reset();
       ImGui::TextDisabled("State: unavailable");
@@ -236,7 +255,7 @@ void InspectorPanel::renderPass() {
         pass->get().capability<exec::GraphicsPipelineCapability>(),
         pass->get().capability<exec::RenderTargetCapability>(),
         pass->get().capability<exec::PresentCapability>().has_value(),
-        graph_.dependencies(pass->get()),
+        graph_->get().dependencies(pass->get()),
     };
   }
   const auto &entry = *inspected_pass_;
@@ -272,9 +291,7 @@ void InspectorPanel::renderPass() {
                              : "None");
       ImGui::EndTable();
     }
-    ImGui::PushTextWrapPos();
-    ImGui::TextDisabled("Attachment configuration, frame 0");
-    ImGui::PopTextWrapPos();
+    panelText("Attachment configuration, frame 0", ImGuiCol_TextDisabled);
   }
 
   if (ImGui::CollapsingHeader("Dependencies")) {

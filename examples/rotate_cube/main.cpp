@@ -37,7 +37,8 @@ auto main(int, char **) -> int {
   windowDesc.height = 480;
   windowDesc.resizable = false;
 
-  Window window{windowDesc};
+  Window window;
+  window.update(windowDesc);
 
   // instance
   InstanceDesc instDesc{};
@@ -45,7 +46,8 @@ auto main(int, char **) -> int {
   instDesc.version = VK_MAKE_VERSION(1, 0, 0);
   instDesc.surfaceIntegration = defaultSurfaceIntegration;
 
-  Instance instance{instDesc};
+  Instance instance;
+  instance.update(instDesc);
 
   // surface
   Surface surface{instance, window};
@@ -53,18 +55,21 @@ auto main(int, char **) -> int {
   // device
   DeviceDesc deviceDesc{};
 
-  Device device{instance, surface, deviceDesc};
+  Device device{instance, surface};
+  device.update(deviceDesc);
 
   // swapchain
   SwapchainDesc swapchainDesc{};
 
-  Swapchain swapchain{window, surface, device, swapchainDesc};
+  Swapchain swapchain{window, surface, device};
+  swapchain.update(swapchainDesc);
 
   // command pool
   CommandPoolDesc commandPoolDesc{};
   commandPoolDesc.queueRole = CommandQueueRole::Graphics;
 
-  CommandPool commandPool{device, commandPoolDesc};
+  CommandPool commandPool{device};
+  commandPool.update(commandPoolDesc);
 
   // command buffers
   auto commands = commandPool.allocate(MAX_FRAMES_IN_FLIGHT);

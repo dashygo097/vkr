@@ -16,20 +16,18 @@ struct DeviceDesc {
   std::vector<std::string> optionalExtensions{};
 
   [[nodiscard]] auto isValid() const noexcept -> bool { return true; }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {}
 };
 
 class Device {
 public:
-  explicit Device(const Instance &instance, DeviceDesc &deviceDesc);
-  explicit Device(const Instance &instance, const Surface &surface,
-                  DeviceDesc &deviceDesc);
+  explicit Device(const Instance &instance);
+  explicit Device(const Instance &instance, const Surface &surface);
   ~Device();
 
   Device(const Device &) = delete;
   auto operator=(const Device &) -> Device & = delete;
 
+  void update(const DeviceDesc &desc);
   void waitIdle() const;
 
   [[nodiscard]] auto device() const noexcept -> VkDevice {
@@ -137,7 +135,6 @@ private:
   std::optional<std::reference_wrapper<const Surface>> surface_{};
 
   // components
-  DeviceDesc &desc_;
   VkPhysicalDevice vk_physical_device_{VK_NULL_HANDLE};
   VkDevice vk_logical_device_{VK_NULL_HANDLE};
   VkPhysicalDeviceProperties properties_{};
@@ -163,10 +160,11 @@ private:
   VkQueue vk_transfer_queue_{VK_NULL_HANDLE};
 
   // helpers
-  void pickPhysicalDevice();
+  void pickPhysicalDevice(const DeviceDesc &desc);
   void createLogicalDevice();
   void queryDeviceSupport(VkPhysicalDevice device);
-  [[nodiscard]] auto resolveExtensions(uint32_t apiVersion) -> bool;
+  [[nodiscard]] auto resolveExtensions(const DeviceDesc &desc,
+                                       uint32_t apiVersion) -> bool;
   void resolveQueueFamilies(VkPhysicalDevice device);
 };
 } // namespace vkr::core

@@ -569,9 +569,12 @@ auto ShaderEditor::makeEditor() -> TextEditor {
   return ed;
 }
 
-ShaderEditor::ShaderEditor(exec::Graph &graph, ImFont &codeFont)
+ShaderEditor::ShaderEditor(ImFont &codeFont)
     : UiComponent("Shader Editor"), code_font_(codeFont),
-      vert_editor_(makeEditor()), frag_editor_(makeEditor()) {
+      vert_editor_(makeEditor()), frag_editor_(makeEditor()) {}
+
+void ShaderEditor::attachGraph(exec::Graph &graph) {
+  pipeline_sources_.clear();
   const auto passes = graph.passes();
   pipeline_sources_.reserve(passes.size());
   for (const auto &pass : passes) {
@@ -581,8 +584,14 @@ ShaderEditor::ShaderEditor(exec::Graph &graph, ImFont &codeFont)
       pipeline_sources_.push_back({pass.get(), capability->get()});
     }
   }
-  reloadFromPipeline();
+  if (loaded_target_key_.empty()) {
+    reloadFromPipeline();
+  } else {
+    reloadFromPipelineIfChanged();
+  }
 }
+
+void ShaderEditor::detachGraph() noexcept { pipeline_sources_.clear(); }
 
 void ShaderEditor::update() {
   reloadFromPipelineIfChanged();
@@ -684,8 +693,7 @@ void ShaderEditor::setStatus(std::string msg, bool isError) {
 
 auto ShaderEditor::findShader(pipe::GraphicsPipelineDesc &desc,
                               VkShaderStageFlagBits stage)
-    -> std::optional<
-        std::reference_wrapper<pipe::GraphicsShaderStageDesc>> {
+    -> std::optional<std::reference_wrapper<pipe::GraphicsShaderStageDesc>> {
   for (auto &shader : desc.shaders) {
     if (shader.stage == stage) {
       return shader;
@@ -754,8 +762,7 @@ auto ShaderEditor::fileWriteTime(const std::string &path)
 }
 
 auto ShaderEditor::shaderPath(
-    std::optional<
-        std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
+    std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
         shader) -> std::string {
   if (!shader) {
     return {};
@@ -770,8 +777,7 @@ auto ShaderEditor::shaderPath(
 }
 
 auto ShaderEditor::shaderSource(
-    std::optional<
-        std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
+    std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
         shader) -> std::string {
   if (!shader) {
     return {};
@@ -808,9 +814,8 @@ auto ShaderEditor::makeShaderModule(VkShaderStageFlagBits stage,
 
   switch (stage) {
   case VK_SHADER_STAGE_VERTEX_BIT:
-    desc = fileBacked
-               ? res::ShaderModuleDesc::vertexGlslFile(label)
-               : res::ShaderModuleDesc::vertexGlslSource(source, label);
+    desc = fileBacked ? res::ShaderModuleDesc::vertexGlslFile(label)
+                      : res::ShaderModuleDesc::vertexGlslSource(source, label);
     break;
   case VK_SHADER_STAGE_FRAGMENT_BIT:
     desc = fileBacked

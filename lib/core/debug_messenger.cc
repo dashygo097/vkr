@@ -2,8 +2,7 @@
 #include "vkr/logger.hh"
 
 namespace vkr::core {
-DebugMessenger::DebugMessenger(const VkInstance &instance)
-    : instance_(instance) {
+DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
   VKR_CORE_INFO("Creating Debug Messenger...");
 
   VkDebugUtilsMessengerCreateInfoEXT createInfo{};
@@ -27,6 +26,7 @@ DebugMessenger::~DebugMessenger() {
   if (func && vk_messenger_ != VK_NULL_HANDLE) {
     func(instance_, vk_messenger_, nullptr);
   }
+
   vk_messenger_ = VK_NULL_HANDLE;
 }
 

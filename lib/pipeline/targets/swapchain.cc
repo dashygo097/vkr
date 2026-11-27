@@ -12,26 +12,13 @@ SwapchainTarget::~SwapchainTarget() { destory(); }
 void SwapchainTarget::create() {
   destory();
 
-  if (swapchain_.swapchain() == VK_NULL_HANDLE) {
-    VKR_RES_ERROR("SwapchainTarget has null swapchain");
-  }
-
-  uint32_t imageCount = 0;
-  vkGetSwapchainImagesKHR(device_.device(), swapchain_.swapchain(), &imageCount,
-                          nullptr);
-
-  if (imageCount == 0) {
+  const auto &images = swapchain_.images();
+  if (images.empty()) {
     VKR_RES_ERROR("SwapchainTarget has no swapchain images");
   }
 
-  vk_color_images_.resize(imageCount);
-
-  vkGetSwapchainImagesKHR(device_.device(), swapchain_.swapchain(), &imageCount,
-                          vk_color_images_.data());
-
-  color_image_views_.reserve(vk_color_images_.size());
-
-  for (auto image : vk_color_images_) {
+  color_image_views_.reserve(images.size());
+  for (auto image : images) {
     auto imageView = std::make_unique<res::ImageView>(device_);
     imageView->update(res::ImageViewDesc::color2D(image, swapchain_.format()));
     color_image_views_.push_back(std::move(imageView));
@@ -48,28 +35,16 @@ void SwapchainTarget::create() {
 
     depth_ = std::make_unique<DepthAttachment>(device_);
     depth_->update(depthDesc);
-    desc_.depth = depthDesc;
   }
 
   VKR_RES_INFO("SwapchainTarget created: extent={}x{}, images={}, depth={}",
-               swapchain_.width(), swapchain_.height(), vk_color_images_.size(),
+               swapchain_.width(), swapchain_.height(), imageCount(),
                depth_ ? "yes" : "no");
 }
 
 void SwapchainTarget::destory() {
-  if (depth_) {
-    depth_->destory();
-    depth_.reset();
-  }
-
-  for (auto &imageView : color_image_views_) {
-    if (imageView) {
-      imageView->destroy();
-    }
-  }
-
+  depth_.reset();
   color_image_views_.clear();
-  vk_color_images_.clear();
 }
 
 void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
@@ -105,9 +80,9 @@ auto SwapchainTarget::attachmentViews(size_t imageIndex) const
 auto SwapchainTarget::attachmentViews() const
     -> std::vector<std::vector<VkImageView>> {
   std::vector<std::vector<VkImageView>> views{};
-  views.reserve(vk_color_images_.size());
+  views.reserve(imageCount());
 
-  for (size_t i = 0; i < vk_color_images_.size(); i++) {
+  for (size_t i = 0; i < imageCount(); ++i) {
     views.push_back(attachmentViews(i));
   }
 

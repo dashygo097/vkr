@@ -126,7 +126,7 @@ private:
     camera().aspect(ui().layoutMode() == vkr::ui::LayoutMode::Standard &&
                             viewport.height > 0.0f
                         ? viewport.width / viewport.height
-                        : ctx.window.ratio());
+                        : window().ratio());
 
     UniformBuffer3DObject ubo{};
     ubo.model = glm::mat4(1.0f);
@@ -139,6 +139,7 @@ private:
 
   void configure() override {
     ctx = RenderAppDesc::windowed("cornellbox", "Cornell Box");
+    ctx.ui.emplace();
     ctx.camera = {
         .movementSpeed = 5.0f,
         .mouseSensitivity = 0.5f,

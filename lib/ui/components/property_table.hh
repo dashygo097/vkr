@@ -1,5 +1,6 @@
 #pragma once
 
+#include "panel_text.hh"
 #include <algorithm>
 #include <imgui.h>
 #include <string>
@@ -33,9 +34,7 @@ inline void propertyRow(std::string_view label) {
   if (!stacked) {
     ImGui::AlignTextToFramePadding();
   }
-  ImGui::PushTextWrapPos();
-  ImGui::TextDisabled("%.*s", static_cast<int>(label.size()), label.data());
-  ImGui::PopTextWrapPos();
+  panelText(label, ImGuiCol_TextDisabled);
   if (stacked) {
     ImGui::TableNextRow(0, ImGui::GetFrameHeight());
   }
@@ -47,7 +46,7 @@ inline void propertyRow(std::string_view label, std::string_view value) {
   propertyRow(label);
   ImGui::PushID(label.data(), label.data() + label.size());
   ImGui::AlignTextToFramePadding();
-  ImGui::TextWrapped("%.*s", static_cast<int>(value.size()), value.data());
+  panelText(value);
   if (ImGui::BeginPopupContextItem("##property_actions")) {
     if (ImGui::MenuItem("Copy value")) {
       ImGui::SetClipboardText(std::string{value}.c_str());

@@ -1,4 +1,5 @@
 #include "vkr/ui/components/assets_panel.hh"
+#include "panel_text.hh"
 #include <algorithm>
 #include <filesystem>
 #include <imgui.h>
@@ -119,8 +120,7 @@ void AssetsPanel::render() {
   }
 
   if (!scan_error_.empty()) {
-    ImGui::TextWrapped("Cannot fully inspect this root: %s",
-                       scan_error_.c_str());
+    panelText("Cannot fully inspect this root: " + scan_error_);
   }
   if (filtered_files_.empty()) {
     ImGui::TextDisabled(files_.empty() ? "No files in this root"

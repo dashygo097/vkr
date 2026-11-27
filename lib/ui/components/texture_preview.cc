@@ -1,4 +1,5 @@
 #include "texture_preview.hh"
+#include "panel_text.hh"
 #include "vkr/logger.hh"
 #include <algorithm>
 #include <cmath>
@@ -671,7 +672,7 @@ void TexturePreview::render() {
     return;
   }
   if (const auto error = validate(*current); !error.empty()) {
-    ImGui::TextWrapped("%.*s", static_cast<int>(error.size()), error.data());
+    panelText(error);
     return;
   }
   const auto view = originalView();
@@ -712,7 +713,7 @@ void TexturePreview::render() {
        std::min(workSize.y * 0.85f, ImGui::GetFontSize() * 42.0f)},
       ImGuiCond_Appearing);
   if (ImGui::BeginPopup("Resource preview", ImGuiWindowFlags_NoSavedSettings)) {
-    ImGui::TextWrapped("%s", selection_.name.c_str());
+    panelText(selection_.name);
     ImGui::TextDisabled(
         "%u x %u | %s", current->image.width, current->image.height,
         vk::to_string(static_cast<vk::Format>(current->view.format)).c_str());

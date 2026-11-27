@@ -1,15 +1,13 @@
 #pragma once
 
+#include "vkr/logger.hh"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
 #include <vector>
 #include <vulkan/vulkan.h>
-
-namespace vkr::core {
-class Device;
-}
 
 namespace vkr::pipe {
 
@@ -19,7 +17,10 @@ struct VertexInputDesc {
 
   auto binding(uint32_t index, uint32_t stride,
                VkVertexInputRate rate = VK_VERTEX_INPUT_RATE_VERTEX)
-      -> VertexInputDesc &;
+      -> VertexInputDesc & {
+    bindings.push_back({index, stride, rate});
+    return *this;
+  }
 
   template <typename VertexType>
   auto binding(uint32_t index,
@@ -35,16 +36,54 @@ struct VertexInputDesc {
   }
 
   auto attribute(uint32_t location, VkFormat format, size_t offset,
-                 uint32_t binding = 0) -> VertexInputDesc &;
+                 uint32_t binding = 0) -> VertexInputDesc & {
+    if (offset > std::numeric_limits<uint32_t>::max()) {
+      VKR_PIPE_ERROR(
+          "Vertex attribute offset exceeds the Vulkan representation");
+    }
+    attributes.push_back(
+        {location, binding, format, static_cast<uint32_t>(offset)});
+    return *this;
+  }
 
   [[nodiscard]] static auto none() -> VertexInputDesc { return {}; }
   [[nodiscard]] auto isEmpty() const noexcept -> bool {
     return bindings.empty() && attributes.empty();
   }
-  [[nodiscard]] auto isValid() const noexcept -> bool;
-  void validate(const core::Device &device) const;
-  [[nodiscard]] auto createInfo() const noexcept
-      -> VkPipelineVertexInputStateCreateInfo;
+  [[nodiscard]] auto isValid() const noexcept -> bool {
+    for (size_t index = 0; index < bindings.size(); ++index) {
+      const auto &binding = bindings[index];
+      if (binding.stride == 0 ||
+          (binding.inputRate != VK_VERTEX_INPUT_RATE_VERTEX &&
+           binding.inputRate != VK_VERTEX_INPUT_RATE_INSTANCE)) {
+        return false;
+      }
+      for (size_t previous = 0; previous < index; ++previous) {
+        if (bindings[previous].binding == binding.binding) {
+          return false;
+        }
+      }
+    }
+    for (size_t index = 0; index < attributes.size(); ++index) {
+      const auto &attribute = attributes[index];
+      const auto binding =
+          std::find_if(bindings.begin(), bindings.end(),
+                       [&attribute](const auto &value) -> bool {
+                         return value.binding == attribute.binding;
+                       });
+      if (binding == bindings.end() ||
+          attribute.format == VK_FORMAT_UNDEFINED ||
+          attribute.offset >= binding->stride) {
+        return false;
+      }
+      for (size_t previous = 0; previous < index; ++previous) {
+        if (attributes[previous].location == attribute.location) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 };
 
 } // namespace vkr::pipe

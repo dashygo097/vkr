@@ -85,8 +85,7 @@ public:
 
 private:
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  friend class core::Window;
-  static void processEvent(core::NativeWindow *window, const SDL_Event &event);
+  void processEvent(const SDL_Event &event);
   static constexpr size_t KeyCount = SDL_SCANCODE_COUNT;
   static constexpr size_t MouseButtonCount = SDL_BUTTON_X2 + 1;
 
@@ -116,6 +115,9 @@ private:
   GLFWmousebuttonfun previous_mouse_button_callback_{nullptr};
   GLFWscrollfun previous_scroll_callback_{nullptr};
 
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
+  std::shared_ptr<const core::Window::EventHandler> event_handler_{};
+
 #endif
   bool callbacks_installed_{false};
 
@@ -129,8 +131,8 @@ private:
   [[nodiscard]] static auto validKey(int key) noexcept -> bool;
   [[nodiscard]] static auto validMouseButton(int button) noexcept -> bool;
 
-  static auto tracer(core::NativeWindow *window) noexcept -> InputTracer *;
 #ifdef VKR_WINDOW_BACKEND_GLFW
+  static auto tracer(core::NativeWindow *window) noexcept -> InputTracer *;
   static void keyCallback(GLFWwindow *window, int key, int scancode, int action,
                           int mods);
   static void charCallback(GLFWwindow *window, unsigned int codepoint);
@@ -139,9 +141,8 @@ private:
                                   int mods);
   static void scrollCallback(GLFWwindow *window, double xOffset,
                              double yOffset);
-#endif
-
   static std::unordered_map<core::NativeWindow *, InputTracer *> tracers_;
+#endif
 };
 
 } // namespace vkr::util

@@ -24,13 +24,7 @@ inline constexpr auto defaultSurfaceIntegration = SurfaceIntegration::GLFW;
 struct InstanceDesc {
   std::string name{};
   uint32_t version{VK_MAKE_VERSION(1, 0, 0)};
-#ifdef __ANDROID__
-  uint32_t apiVersion{VK_API_VERSION_1_2};
-
-#else
   uint32_t apiVersion{VK_API_VERSION_1_4};
-
-#endif
   SurfaceIntegration surfaceIntegration{SurfaceIntegration::None};
   std::vector<std::string> requiredExtensions{};
   std::vector<std::string> optionalExtensions{};
@@ -40,21 +34,17 @@ struct InstanceDesc {
            VK_API_VERSION_VARIANT(apiVersion) == 0 &&
            apiVersion >= VK_API_VERSION_1_2;
   }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("name", name);
-    ar("version", version);
-    ar("apiVersion", apiVersion);
-  }
 };
 
 class Instance {
 public:
-  explicit Instance(InstanceDesc &desc);
+  explicit Instance() = default;
   ~Instance();
 
   Instance(const Instance &) = delete;
   auto operator=(const Instance &) -> Instance & = delete;
+
+  void update(const InstanceDesc &desc);
 
   [[nodiscard]] auto instance() const noexcept -> VkInstance {
     return vk_instance_;
@@ -81,7 +71,7 @@ public:
   }
 
   [[nodiscard]] auto surfaceIntegration() const noexcept -> SurfaceIntegration {
-    return desc_.surfaceIntegration;
+    return surface_integration_;
   }
 
   [[nodiscard]] auto hasExtension(const std::string &extension) const noexcept
@@ -94,8 +84,8 @@ public:
 
 private:
   // components
-  InstanceDesc &desc_;
-  const uint32_t api_version_;
+  SurfaceIntegration surface_integration_{SurfaceIntegration::None};
+  uint32_t api_version_{0};
   VkInstance vk_instance_{VK_NULL_HANDLE};
   std::vector<VkExtensionProperties> available_extensions_{};
   std::vector<VkLayerProperties> available_layers_{};
@@ -107,7 +97,7 @@ private:
 #endif
 
   void querySupport();
-  void resolveExtensions();
+  void resolveExtensions(const InstanceDesc &desc);
   void resolveLayers();
   [[nodiscard]] auto supportsExtension(const std::string &extension) const
       -> bool;

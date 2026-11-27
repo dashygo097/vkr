@@ -2,6 +2,7 @@
 #include "property_table.hh"
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
+#include <spdlog/fmt/fmt.h>
 
 namespace vkr::ui {
 
@@ -12,7 +13,7 @@ CameraPanel::CameraPanel(scene::Camera &camera, const VkViewport &viewport,
       viewport_focused_(viewportFocused), viewport_hovered_(viewportHovered) {}
 
 void CameraPanel::render() {
-  auto camera = camera_.desc();
+  auto camera = camera_.snapshot();
   bool changed = false;
 
   ImGui::SeparatorText("Transform");
@@ -63,6 +64,10 @@ void CameraPanel::render() {
   if (beginPropertyTable("##camera_input")) {
     propertyRow("Locked");
     changed |= ImGui::Checkbox("##locked", &camera.locked);
+    ImGui::SetItemTooltip(
+        "With the camera unlocked, focus or hover the viewport to move.\n"
+        "W/A/S/D move horizontally. Space and Left Shift move vertically.\n"
+        "Left-drag to look and scroll to zoom.");
     propertyRow("Move speed");
     changed |= ImGui::DragFloat("##move_speed", &camera.movementSpeed, 0.05f,
                                 0.0f, 100.0f, "%.2f");
@@ -80,7 +85,6 @@ void CameraPanel::render() {
     camera.fov = 45.0f;
     camera.nearPlane = 0.1f;
     camera.farPlane = 1000.0f;
-    camera.firstMouse = true;
     changed = true;
   }
 
@@ -88,31 +92,33 @@ void CameraPanel::render() {
   if (ImGui::CollapsingHeader("Advanced")) {
     ImGui::SeparatorText("Orientation");
     if (beginPropertyTable("##camera_orientation")) {
+      const auto front = camera_.front();
+      const auto up = camera_.up();
       propertyRow("Front");
       ImGui::AlignTextToFramePadding();
-      ImGui::TextWrapped("%.2f, %.2f, %.2f", camera.front.x, camera.front.y,
-                         camera.front.z);
+      panelText(
+          fmt::format("{:.2f}, {:.2f}, {:.2f}", front.x, front.y, front.z));
       propertyRow("Up");
       ImGui::AlignTextToFramePadding();
-      ImGui::TextWrapped("%.2f, %.2f, %.2f", camera.up.x, camera.up.y,
-                         camera.up.z);
+      panelText(fmt::format("{:.2f}, {:.2f}, {:.2f}", up.x, up.y, up.z));
       ImGui::EndTable();
     }
     ImGui::SeparatorText("Viewport");
     if (beginPropertyTable("##camera_viewport")) {
       propertyRow("Position");
       ImGui::AlignTextToFramePadding();
-      ImGui::TextWrapped("%.1f, %.1f", viewport_.x, viewport_.y);
+      panelText(fmt::format("{:.1f}, {:.1f}", viewport_.x, viewport_.y));
       propertyRow("Size");
       ImGui::AlignTextToFramePadding();
-      ImGui::TextWrapped("%.1f x %.1f", viewport_.width, viewport_.height);
+      panelText(
+          fmt::format("{:.1f} x {:.1f}", viewport_.width, viewport_.height));
       propertyRow("Focused", viewport_focused_ ? "Yes" : "No");
       propertyRow("Hovered", viewport_hovered_ ? "Yes" : "No");
       ImGui::EndTable();
     }
   }
   if (changed) {
-    camera_.update(camera);
+    camera_.restore(camera);
   }
 }
 

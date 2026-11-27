@@ -6,7 +6,7 @@ namespace vkr::core {
 
 class DebugMessenger final {
 public:
-  explicit DebugMessenger(const VkInstance &instance);
+  explicit DebugMessenger(VkInstance instance);
   ~DebugMessenger();
 
   DebugMessenger(const DebugMessenger &) = delete;
@@ -21,7 +21,7 @@ public:
 
 private:
   // dependencies
-  const VkInstance &instance_{VK_NULL_HANDLE};
+  VkInstance instance_{VK_NULL_HANDLE};
 
   // components
   VkDebugUtilsMessengerEXT vk_messenger_{VK_NULL_HANDLE};

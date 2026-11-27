@@ -27,20 +27,17 @@ struct CommandPoolDesc {
 
     return false;
   }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("queueRole", queueRole);
-    ar("flags", flags);
-  }
 };
 
 class CommandPool {
 public:
-  explicit CommandPool(const Device &device, const CommandPoolDesc &desc);
+  explicit CommandPool(const Device &device);
   ~CommandPool();
 
   CommandPool(const CommandPool &) = delete;
   auto operator=(const CommandPool &) -> CommandPool & = delete;
+
+  void update(const CommandPoolDesc &desc);
 
   [[nodiscard]] auto allocate() const -> CommandBuffer;
   [[nodiscard]] auto allocate(uint32_t count) const
@@ -50,7 +47,7 @@ public:
     return vk_command_pool_;
   }
   [[nodiscard]] auto queueRole() const noexcept -> CommandQueueRole {
-    return desc_.queueRole;
+    return queue_role_;
   }
   [[nodiscard]] auto queueFamily() const noexcept -> uint32_t {
     return queue_family_;
@@ -64,11 +61,10 @@ private:
   const Device &device_;
 
   // components
-  CommandPoolDesc desc_{};
+  CommandQueueRole queue_role_{CommandQueueRole::Graphics};
+  VkCommandPoolCreateFlags flags_{0};
   VkCommandPool vk_command_pool_{VK_NULL_HANDLE};
   uint32_t queue_family_{VK_QUEUE_FAMILY_IGNORED};
   VkQueue queue_{VK_NULL_HANDLE};
-
-  void resolveQueue();
 };
 } // namespace vkr::core

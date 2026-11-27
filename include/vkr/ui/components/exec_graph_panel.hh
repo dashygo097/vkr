@@ -13,8 +13,10 @@ namespace vkr::ui {
 
 class ExecGraphPanel final : public UiComponent {
 public:
-  ExecGraphPanel(const exec::Graph &graph, const Selection &selection,
+  ExecGraphPanel(const Selection &selection,
                  std::function<void(Selection)> onSelect);
+  void attachGraph(const exec::Graph &graph);
+  void detachGraph() noexcept;
 
 private:
   void render() override;

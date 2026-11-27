@@ -1,49 +1,24 @@
 #include "vkr/exec/render/passes/ui.hh"
-#include "vkr/exec/capability.hh"
 #include "vkr/exec/render/executor.hh"
 #include "vkr/logger.hh"
+#include "vkr/ui/ui.hh"
 #include <imgui_impl_vulkan.h>
 
 namespace vkr::exec {
 
-auto UiPass::dependencies() const
-    -> std::vector<std::reference_wrapper<const Pass>> {
-  return {source_};
-}
-
-UiPass::UiPass(RenderExecutor &executor, const core::Window &window,
-               const core::Instance &instance, const core::Device &device,
-               const std::vector<core::CommandBuffer> &commandBuffers,
-               const core::Swapchain &swapchain, scene::Scene &scene,
-               const util::AssetSystem &assetSystem, scene::Camera &camera,
-               Pass &source, Graph &graph, util::Timer &timer)
-    : executor_(executor), window_(window), instance_(instance),
-      device_(device), command_buffers_(commandBuffers), swapchain_(swapchain),
-      scene_(scene), asset_system_(assetSystem), camera_(camera),
-      source_(source), graph_(graph), timer_(timer) {}
+UiPass::UiPass(RenderExecutor &executor, const core::Device &device,
+               const core::Swapchain &swapchain, const Pass &source,
+               Graph &graph, ui::UI &ui)
+    : executor_(executor), device_(device), source_(source), graph_(graph),
+      ui_(ui), target_(device, swapchain), render_pass_(device),
+      framebuffers_(device, render_pass_), viewport_layout_(device),
+      descriptor_pool_(device) {}
 
 UiPass::~UiPass() { destroy(); }
 
-void UiPass::update(const ui::UiDesc &desc) {
-  ensureConfigurable();
-  if (!desc.isValid()) {
-    VKR_EXEC_ERROR("Invalid UI descriptor for UiPass '{}'", name());
-  }
-  desc_ = desc;
-}
-
-auto UiPass::ui() -> ui::UI & {
-  if (!ui_ || !ui_->valid()) {
-    VKR_EXEC_ERROR("UiPass '{}' UI requested before create", name());
-  }
-  return *ui_;
-}
-
-auto UiPass::ui() const -> const ui::UI & {
-  if (!ui_ || !ui_->valid()) {
-    VKR_EXEC_ERROR("UiPass '{}' UI requested before create", name());
-  }
-  return *ui_;
+auto UiPass::dependencies() const
+    -> std::vector<std::reference_wrapper<const Pass>> {
+  return {source_};
 }
 
 void UiPass::create() {
@@ -54,66 +29,72 @@ void UiPass::create() {
     VKR_EXEC_ERROR("UiPass '{}' source '{}' has no render target", name(),
                    source_.name());
   }
-  const auto &sourceTarget = source->get().target(0);
-  if (!sourceTarget.hasColor() || !sourceTarget.color().hasSampler()) {
-    VKR_EXEC_ERROR("UiPass '{}' source '{}' needs a sampled color target",
-                   name(), source_.name());
-  }
 
-  target_ = std::make_unique<pipe::SwapchainTarget>(device_, swapchain_);
-  target_->update(pipe::SwapchainTargetDesc{});
+  target_.update(pipe::SwapchainTargetDesc::colorOnly());
+  render_pass_.update(pipe::RenderPassDesc::makeSwapchain(target_.format()));
+  framebuffers_.update({.width = target_.width(),
+                        .height = target_.height(),
+                        .layers = 1,
+                        .attachments = target_.attachmentViews()});
 
-  render_pass_ = std::make_unique<pipe::RenderPass>(device_);
-  render_pass_->update(pipe::RenderPassDesc::makeSwapchain(
-      target_->format(), target_->depth() ? target_->depth()->desc().format
-                                          : VK_FORMAT_UNDEFINED));
+  pipe::DescriptorSetLayoutDesc layout;
+  layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
+  viewport_layout_.update(layout);
 
-  FramebuffersDesc framebufferDesc{.width = target_->width(),
-                                   .height = target_->height(),
-                                   .layers = 1,
-                                   .attachments = target_->attachmentViews()};
-
-  framebuffers_ = std::make_unique<Framebuffers>(device_, *render_pass_);
-  framebuffers_->update(framebufferDesc);
-
-  descriptor_pool_ = std::make_unique<pipe::DescriptorPool>(device_);
-  const uint32_t descriptorCount =
-      static_cast<uint32_t>(command_buffers_.size()) +
-      IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
-  descriptor_pool_->update({
+  const auto frames = executor_.framesInFlight();
+  const auto descriptorCount =
+      frames + IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
+  descriptor_pool_.update({
       .poolSizes = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                      descriptorCount}},
       .maxSets = descriptorCount,
   });
 
-  ui_ = std::make_unique<ui::UI>(
-      window_, instance_, device_, scene_, asset_system_, camera_, source_,
-      *render_pass_, *descriptor_pool_, graph_, timer_, command_buffers_);
-  ui_->update(desc_);
+  viewport_sets_.reserve(frames);
+  for (uint32_t frame = 0; frame < frames; ++frame) {
+    auto &set = viewport_sets_.emplace_back(device_, descriptor_pool_,
+                                            viewport_layout_);
+    set.texture(0, source->get().target(frame), VK_IMAGE_ASPECT_COLOR_BIT);
+    set.create();
+  }
+
+  ui_.attachPresentation(render_pass_, descriptor_pool_, graph_,
+                         source_.name());
+  attached_ = true;
 }
 
 void UiPass::destroy() noexcept {
-  ui_.reset();
-  descriptor_pool_.reset();
-  framebuffers_.reset();
-  render_pass_.reset();
-  target_.reset();
+  if (attached_) {
+    ui_.detachPresentation();
+    attached_ = false;
+  }
+  viewport_sets_.clear();
+  descriptor_pool_.destroy();
+  viewport_layout_.destroy();
+  framebuffers_.destroy();
+  render_pass_.destroy();
+  target_.destory();
 }
 
 void UiPass::record() {
-  if (!target_ || !render_pass_ || !framebuffers_ || !ui_) {
+  if (!attached_) {
     VKR_EXEC_ERROR("UiPass '{}' recorded before create", name());
   }
 
   executor_.beginProfileScope(name());
-  ui_->prepare(executor_.frameIndex());
-  executor_.beginPass(*render_pass_, *framebuffers_,
+  const auto frame = executor_.frameIndex();
+  auto &set = viewport_sets_.at(frame);
+  set.update();
+  ui_.prepare(frame);
+  executor_.beginPass(render_pass_, framebuffers_,
                       {VkClearValue{.color = {{0.0f, 0.0f, 0.0f, 1.0f}}}},
                       executor_.imageIndex());
-  executor_.setViewportAndScissor({target_->width(), target_->height()});
-  ui_->render(executor_.commandBuffer(), executor_.frameIndex());
+  executor_.setViewportAndScissor({target_.width(), target_.height()});
+  ui_.render(executor_.commandBuffer(), set.set());
   executor_.endPass();
   executor_.endProfileScope();
 }
+
+void UiPass::present() { executor_.presentFrame(); }
 
 } // namespace vkr::exec

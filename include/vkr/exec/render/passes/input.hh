@@ -15,6 +15,16 @@ struct RenderPassInputDesc {
   VkShaderStageFlags stageFlags{VK_SHADER_STAGE_FRAGMENT_BIT};
   RenderPassInputKind kind{RenderPassInputKind::Color};
 
+  [[nodiscard]] auto aspect() const noexcept -> VkImageAspectFlagBits {
+    switch (kind) {
+    case RenderPassInputKind::Color:
+      return VK_IMAGE_ASPECT_COLOR_BIT;
+    case RenderPassInputKind::Depth:
+      return VK_IMAGE_ASPECT_DEPTH_BIT;
+    }
+    return VK_IMAGE_ASPECT_NONE;
+  }
+
   [[nodiscard]] static auto
   color(uint32_t setIndex, uint32_t binding,
         VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)

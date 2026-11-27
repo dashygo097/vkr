@@ -1,10 +1,8 @@
 #pragma once
 
-#include <cmath>
 #include <cstdint>
-#include <functional>
-#include <imgui.h>
-#include <utility>
+
+struct ImGuiStyle;
 
 namespace vkr::ui {
 
@@ -27,9 +25,6 @@ enum class ThemeColorSpace : uint8_t {
 };
 
 struct ThemeDesc {
-  static constexpr float minTextScale = 0.85f;
-  static constexpr float maxTextScale = 1.40f;
-
   ThemeAccent accent{ThemeAccent::Red};
   float rounding{3.0f};
   float alpha{1.0f};
@@ -39,46 +34,44 @@ struct ThemeDesc {
   float textScale{1.0f};
   bool controlBorders{false};
 
-  [[nodiscard]] auto isValid() const noexcept -> bool {
-    return accent <= ThemeAccent::Amber &&
-           (density == ThemeDensity::Compact ||
-            density == ThemeDensity::Comfortable) &&
-           std::isfinite(rounding) && rounding >= 0.0f && rounding <= 10.0f &&
-           std::isfinite(alpha) && alpha >= 0.35f && alpha <= 1.0f &&
-           std::isfinite(scale) && scale >= 0.75f && scale <= 2.0f &&
-           std::isfinite(textScale) && textScale >= minTextScale &&
-           textScale <= maxTextScale;
-  }
+  [[nodiscard]] auto isValid() const noexcept -> bool;
+};
 
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("accent", accent);
-    ar("alpha", alpha);
-    ar("dark", dark);
-    ar("rounding", rounding);
-    ar("density", density);
-    ar("scale", scale);
-    ar("textScale", textScale);
-    ar("controlBorders", controlBorders);
-  }
+struct ThemeSnapshot {
+  ThemeAccent accent{ThemeAccent::Red};
+  float rounding{3.0f};
+  float alpha{1.0f};
+  bool dark{true};
+  ThemeDensity density{ThemeDensity::Comfortable};
+  float scale{1.0f};
+  float textScale{1.0f};
+  bool controlBorders{false};
+
+  [[nodiscard]] auto isValid() const noexcept -> bool;
 };
 
 class Theme {
 public:
-  static void apply(const ThemeDesc &config, float dpiScale);
-  static void applyForColorSpace(const ThemeDesc &config, float dpiScale,
-                                 ThemeColorSpace targetColorSpace);
+  static constexpr float minTextScale = 0.85f;
+  static constexpr float maxTextScale = 1.40f;
 
-  [[nodiscard]] static auto loadFonts()
-      -> std::pair<std::reference_wrapper<ImFont>,
-                   std::reference_wrapper<ImFont>>;
+  void update(const ThemeDesc &desc);
+  void restore(const ThemeSnapshot &snapshot);
+  [[nodiscard]] auto snapshot() const noexcept -> ThemeSnapshot;
 
-  static auto accentColor(ThemeAccent accent) noexcept -> ImVec4;
-  static auto accentHoverColor(ThemeAccent accent) noexcept -> ImVec4;
-  static auto accentActiveColor(ThemeAccent accent) noexcept -> ImVec4;
+  void apply(ImGuiStyle &style, float dpiScale,
+             ThemeColorSpace targetColorSpace) const;
 
 private:
-  static void applyDarkBase(ImGuiStyle &style);
-  static void applyLightBase(ImGuiStyle &style);
+  // state
+  ThemeAccent accent_{ThemeAccent::Red};
+  ThemeDensity density_{ThemeDensity::Comfortable};
+  float rounding_{3.0f};
+  float alpha_{1.0f};
+  bool dark_{true};
+  float scale_{1.0f};
+  float text_scale_{1.0f};
+  bool control_borders_{false};
 };
 
 } // namespace vkr::ui

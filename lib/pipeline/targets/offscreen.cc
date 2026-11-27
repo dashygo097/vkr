@@ -51,9 +51,9 @@ void OffscreenTarget::create() {
     if (!color_) {
       color_ = std::make_unique<ColorAttachment>(device_);
       color_->update(desc_.color);
+    } else {
+      color_->create();
     }
-
-    color_->create();
   } else {
     color_.reset();
   }
@@ -62,9 +62,9 @@ void OffscreenTarget::create() {
     if (!depth_) {
       depth_ = std::make_unique<DepthAttachment>(device_);
       depth_->update(*desc_.depth);
+    } else {
+      depth_->create();
     }
-
-    depth_->create();
   } else {
     depth_.reset();
   }

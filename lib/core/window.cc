@@ -3,7 +3,6 @@
 #include <algorithm>
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
-#include "vkr/util/input_tracer.hh"
 #include <SDL3/SDL.h>
 #include <utility>
 #endif
@@ -12,15 +11,15 @@ namespace vkr::core {
 
 std::unordered_map<NativeWindow *, Window *> Window::windows_{};
 
-namespace {
-auto pixelExtent(int width, int height) -> VkExtent2D {
-  return {static_cast<uint32_t>(std::max(width, 0)),
-          static_cast<uint32_t>(std::max(height, 0))};
-}
-} // namespace
-
 #ifdef VKR_WINDOW_BACKEND_SDL3
-Window::Window(WindowDesc &desc) : desc_(desc) {
+void Window::update(const WindowDesc &desc) {
+  if (window_) {
+    VKR_CORE_ERROR("Window is already initialized");
+  }
+  if (!desc.isValid()) {
+    VKR_CORE_ERROR("Invalid window descriptor");
+  }
+
   const bool firstWindow = windows_.empty();
   if (firstWindow && !SDL_InitSubSystem(SDL_INIT_VIDEO)) {
     VKR_CORE_ERROR("Failed to initialize SDL video: {}", SDL_GetError());
@@ -28,24 +27,22 @@ Window::Window(WindowDesc &desc) : desc_(desc) {
 
   try {
     SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (desc_.resizable) {
+    if (desc.resizable) {
       flags |= SDL_WINDOW_RESIZABLE;
     }
     window_ =
-        SDL_CreateWindow(desc_.title.c_str(), desc_.width, desc_.height, flags);
+        SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
     if (!window_) {
       VKR_CORE_ERROR("Failed to create SDL Vulkan window: {}", SDL_GetError());
     }
     windows_.emplace(window_, this);
-    const auto extent = framebufferSize();
-    if (extent.width != 0 && extent.height != 0) {
-      desc_.width = extent.width;
-      desc_.height = extent.height;
-    }
+    updateFramebufferSize();
+    framebuffer_resized_ = false;
   } catch (...) {
     if (window_) {
       windows_.erase(window_);
       SDL_DestroyWindow(window_);
+      window_ = nullptr;
     }
     if (firstWindow) {
       SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -55,6 +52,10 @@ Window::Window(WindowDesc &desc) : desc_(desc) {
 }
 
 Window::~Window() {
+  if (!window_) {
+    return;
+  }
+
   windows_.erase(window_);
   SDL_DestroyWindow(window_);
   if (windows_.empty()) {
@@ -73,24 +74,55 @@ void Window::pollEvents() const {
   }
 }
 
-auto Window::framebufferSize() const -> VkExtent2D {
-  if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {
+auto Window::observeEvents(NativeWindow &window, EventHandler handler)
+    -> std::shared_ptr<const EventHandler> {
+  const auto registered = windows_.find(&window);
+  if (registered == windows_.end() || !handler) {
     return {};
   }
-  int width = 0;
-  int height = 0;
-  if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
-    VKR_CORE_ERROR("Failed to query SDL framebuffer size: {}", SDL_GetError());
-  }
-  return pixelExtent(width, height);
+
+  auto connection = std::make_shared<const EventHandler>(std::move(handler));
+  registered->second->addEventObserver(connection);
+  return connection;
 }
 
-void Window::setEventHandler(
-    std::function<void(const SDL_Event &)> handler) const {
-  event_handler_ = std::move(handler);
+void Window::setEventHandler(EventHandler handler) const {
+  if (!handler) {
+    event_handler_.reset();
+    return;
+  }
+  auto connection = std::make_shared<const EventHandler>(std::move(handler));
+  addEventObserver(connection);
+  event_handler_ = std::move(connection);
+}
+
+void Window::addEventObserver(
+    const std::shared_ptr<const EventHandler> &handler) const {
+  auto observers = std::make_shared<EventObservers>();
+  if (event_observers_) {
+    observers->reserve(event_observers_->size() + 1);
+    for (const auto &observer : *event_observers_) {
+      if (!observer.expired()) {
+        observers->push_back(observer);
+      }
+    }
+  }
+  observers->emplace_back(handler);
+  event_observers_ = std::move(observers);
 }
 
 void Window::dispatchEvent(const SDL_Event &event) {
+  const auto notify = [&event](Window &window) -> void {
+    const auto observers = window.event_observers_;
+    if (!observers) {
+      return;
+    }
+    for (const auto &observer : *observers) {
+      if (const auto handler = observer.lock()) {
+        (*handler)(event);
+      }
+    }
+  };
   const auto it = windows_.find(SDL_GetWindowFromEvent(&event));
   if (it == windows_.end()) {
     for (auto &entry : windows_) {
@@ -98,9 +130,7 @@ void Window::dispatchEvent(const SDL_Event &event) {
       if (event.type == SDL_EVENT_QUIT) {
         window.requestClose();
       }
-      if (window.event_handler_) {
-        window.event_handler_(event);
-      }
+      notify(window);
     }
     return;
   }
@@ -111,17 +141,21 @@ void Window::dispatchEvent(const SDL_Event &event) {
   } else if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
              event.type == SDL_EVENT_WINDOW_MINIMIZED ||
              event.type == SDL_EVENT_WINDOW_RESTORED) {
-    window.handleFramebufferResize(window.framebufferSize());
+    window.updateFramebufferSize();
   }
-  util::InputTracer::processEvent(window.window_, event);
-  if (window.event_handler_) {
-    window.event_handler_(event);
-  }
+  notify(window);
 }
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-Window::Window(WindowDesc &desc) : desc_(desc) {
-  VKR_CORE_INFO("Creating window: {} ({}x{})...", desc_.title, desc_.width,
-                desc_.height);
+void Window::update(const WindowDesc &desc) {
+  if (window_) {
+    VKR_CORE_ERROR("Window is already initialized");
+  }
+  if (!desc.isValid()) {
+    VKR_CORE_ERROR("Invalid window descriptor");
+  }
+
+  VKR_CORE_INFO("Creating window: {} ({}x{})...", desc.title, desc.width,
+                desc.height);
   const bool firstWindow = windows_.empty();
   if (firstWindow && !glfwInit()) {
     VKR_CORE_ERROR("Failed to initialize GLFW!");
@@ -129,9 +163,9 @@ Window::Window(WindowDesc &desc) : desc_(desc) {
 
   try {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    glfwWindowHint(GLFW_RESIZABLE, desc_.resizable ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
 
-    window_ = glfwCreateWindow(desc_.width, desc_.height, desc_.title.c_str(),
+    window_ = glfwCreateWindow(desc.width, desc.height, desc.title.c_str(),
                                nullptr, nullptr);
     if (!window_) {
       VKR_CORE_ERROR("Failed to create GLFW window!");
@@ -139,6 +173,8 @@ Window::Window(WindowDesc &desc) : desc_(desc) {
 
     windows_.emplace(window_, this);
     glfwSetFramebufferSizeCallback(window_, framebufferSizeCallback);
+    updateFramebufferSize();
+    framebuffer_resized_ = false;
     VKR_CORE_INFO("Window created successfully.");
   } catch (...) {
     if (window_) {
@@ -178,25 +214,17 @@ void Window::requestClose() const {
 
 void Window::pollEvents() const { glfwPollEvents(); }
 
-auto Window::framebufferSize() const -> VkExtent2D {
-  int width = 0;
-  int height = 0;
-  glfwGetFramebufferSize(window_, &width, &height);
-  return pixelExtent(width, height);
-}
-
-void Window::framebufferSizeCallback(GLFWwindow *glfwWindow, int width,
-                                     int height) {
+void Window::framebufferSizeCallback(GLFWwindow *glfwWindow, int, int) {
   const auto it = windows_.find(glfwWindow);
   if (it != windows_.end()) {
-    it->second->handleFramebufferResize(pixelExtent(width, height));
+    it->second->updateFramebufferSize();
   }
 }
 #endif
 
-void Window::waitForFramebufferSize() {
-  auto extent = framebufferSize();
-  while (!shouldClose() && (extent.width == 0 || extent.height == 0)) {
+void Window::waitUntilDrawable() {
+  updateFramebufferSize();
+  while (!shouldClose() && (width_ == 0 || height_ == 0)) {
 #ifdef VKR_WINDOW_BACKEND_SDL3
     SDL_Event event;
     if (!SDL_WaitEvent(&event)) {
@@ -206,15 +234,68 @@ void Window::waitForFramebufferSize() {
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
     glfwWaitEvents();
 #endif
-    extent = framebufferSize();
+    updateFramebufferSize();
   }
-  handleFramebufferResize(extent);
 }
 
-void Window::handleFramebufferResize(VkExtent2D extent) {
-  desc_.width = extent.width;
-  desc_.height = extent.height;
-  framebuffer_resized_ = true;
+void Window::restore(const WindowSnapshot &snapshot) {
+  if (!window_) {
+    VKR_CORE_ERROR("Window restored before initialization");
+  }
+  if (!snapshot.isValid()) {
+    VKR_CORE_ERROR("Invalid window snapshot");
+  }
+  const auto current = this->snapshot();
+  if (current.width == snapshot.width && current.height == snapshot.height) {
+    return;
+  }
+
+  const auto width = static_cast<int>(snapshot.width);
+  const auto height = static_cast<int>(snapshot.height);
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  if (!SDL_SetWindowSize(window_, width, height)) {
+    VKR_CORE_WARN("Failed to restore SDL window size: {}", SDL_GetError());
+  }
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+  glfwSetWindowSize(window_, width, height);
+#endif
+  updateFramebufferSize();
+}
+
+auto Window::snapshot() const -> WindowSnapshot {
+  if (!window_) {
+    return {};
+  }
+  int width = 0;
+  int height = 0;
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  if (!SDL_GetWindowSize(window_, &width, &height)) {
+    VKR_CORE_ERROR("Failed to query SDL window size: {}", SDL_GetError());
+  }
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+  glfwGetWindowSize(window_, &width, &height);
+#endif
+  return {static_cast<uint32_t>(std::max(width, 0)),
+          static_cast<uint32_t>(std::max(height, 0))};
+}
+
+void Window::updateFramebufferSize() {
+  int width = 0;
+  int height = 0;
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  if ((SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) == 0 &&
+      !SDL_GetWindowSizeInPixels(window_, &width, &height)) {
+    VKR_CORE_ERROR("Failed to query SDL framebuffer size: {}", SDL_GetError());
+  }
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+  glfwGetFramebufferSize(window_, &width, &height);
+#endif
+  const auto framebufferWidth = static_cast<uint32_t>(std::max(width, 0));
+  const auto framebufferHeight = static_cast<uint32_t>(std::max(height, 0));
+  framebuffer_resized_ |=
+      width_ != framebufferWidth || height_ != framebufferHeight;
+  width_ = framebufferWidth;
+  height_ = framebufferHeight;
 }
 
 } // namespace vkr::core

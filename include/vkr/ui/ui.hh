@@ -5,11 +5,8 @@
 #include "vkr/core/instance.hh"
 #include "vkr/core/window.hh"
 #include "vkr/exec/graph.hh"
-#include "vkr/pipeline/descriptors/layout.hh"
 #include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/render_pass.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
 #include "vkr/scene/camera.hh"
 #include "vkr/scene/scene.hh"
 #include "vkr/ui/components/assets_panel.hh"
@@ -26,9 +23,12 @@
 #include "vkr/ui/selection.hh"
 #include "vkr/ui/theme.hh"
 #include "vkr/util/asset.hh"
+#include "vkr/util/input_tracer.hh"
 #include "vkr/util/timer.hh"
 #include <functional>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace vkr::ui {
@@ -44,18 +44,21 @@ struct UiDesc {
   bool viewportFlipY{false};
 
   [[nodiscard]] auto isValid() const noexcept -> bool {
-    switch (layoutMode) {
-    case LayoutMode::FullScreen:
-    case LayoutMode::Standard:
-      return theme.isValid();
-    }
-
-    return false;
+    return (layoutMode == LayoutMode::FullScreen ||
+            layoutMode == LayoutMode::Standard) &&
+           theme.isValid();
   }
+};
 
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("layoutMode", layoutMode);
-    ar("theme", theme);
+struct UiSnapshot {
+  LayoutMode layoutMode{LayoutMode::Standard};
+  ThemeSnapshot theme{};
+  bool viewportFlipY{false};
+
+  [[nodiscard]] auto isValid() const noexcept -> bool {
+    return (layoutMode == LayoutMode::FullScreen ||
+            layoutMode == LayoutMode::Standard) &&
+           theme.isValid();
   }
 };
 
@@ -64,9 +67,7 @@ public:
   explicit UI(const core::Window &window, const core::Instance &instance,
               const core::Device &device, scene::Scene &scene,
               const util::AssetSystem &assetSystem, scene::Camera &camera,
-              exec::Pass &source, const pipe::RenderPass &renderPass,
-              const pipe::DescriptorPool &descriptorPool, exec::Graph &graph,
-              util::Timer &timer,
+              const util::InputTracer &input, util::Timer &timer,
               const std::vector<core::CommandBuffer> &commandBuffers);
   ~UI();
 
@@ -76,23 +77,29 @@ public:
   void create();
   void destroy() noexcept;
   void update(const UiDesc &desc);
+  void attachPresentation(const pipe::RenderPass &renderPass,
+                          const pipe::DescriptorPool &descriptorPool,
+                          exec::Graph &graph, std::string_view outputName);
+  void detachPresentation() noexcept;
   void beginFrame();
+  void trackCamera();
   void prepare(uint32_t frameIndex);
-  void render(VkCommandBuffer commandBuffer, uint32_t frameIndex);
+  void render(VkCommandBuffer commandBuffer, VkDescriptorSet viewportTexture);
 
   [[nodiscard]] auto valid() const noexcept -> bool { return created_; }
 
-  [[nodiscard]] auto desc() const noexcept -> const UiDesc & { return desc_; }
+  void restore(const UiSnapshot &snapshot);
+  [[nodiscard]] auto snapshot() const noexcept -> UiSnapshot;
 
-  void layoutMode(LayoutMode mode) noexcept { desc_.layoutMode = mode; }
+  void layoutMode(LayoutMode mode) noexcept { layout_mode_ = mode; }
 
   void switchLayoutMode() noexcept {
-    switch (desc_.layoutMode) {
+    switch (layout_mode_) {
     case LayoutMode::FullScreen:
-      desc_.layoutMode = LayoutMode::Standard;
+      layout_mode_ = LayoutMode::Standard;
       break;
     case LayoutMode::Standard:
-      desc_.layoutMode = LayoutMode::FullScreen;
+      layout_mode_ = LayoutMode::FullScreen;
       break;
     }
   }
@@ -102,7 +109,7 @@ public:
   void requestViewportFocus() noexcept { viewport_focus_requested_ = true; }
 
   [[nodiscard]] auto layoutMode() const noexcept -> LayoutMode {
-    return desc_.layoutMode;
+    return layout_mode_;
   }
 
   [[nodiscard]] auto viewport() const noexcept -> const VkViewport & {
@@ -117,12 +124,8 @@ public:
     return viewport_hovered_;
   }
 
-  [[nodiscard]] auto cameraInput() const noexcept -> scene::CameraInput {
-    return camera_input_;
-  }
-
-  [[nodiscard]] auto theme() const noexcept -> const ThemeDesc & {
-    return desc_.theme;
+  [[nodiscard]] auto theme() const noexcept -> ThemeSnapshot {
+    return theme_.snapshot();
   }
 
 private:
@@ -133,15 +136,11 @@ private:
   scene::Scene &scene_;
   const util::AssetSystem &asset_system_;
   scene::Camera &camera_;
-  exec::Pass &source_;
-  const pipe::RenderPass &render_pass_;
-  const pipe::DescriptorPool &descriptor_pool_;
-  exec::Graph &graph_;
+  const util::InputTracer &input_;
   util::Timer &timer_;
   const std::vector<core::CommandBuffer> &command_buffers_;
 
   // components
-  UiDesc desc_{};
   std::unique_ptr<ImGuiContext, decltype(&ImGui::DestroyContext)> context_{
       nullptr, &ImGui::DestroyContext};
   std::unique_ptr<ViewportPanel> viewport_panel_;
@@ -154,13 +153,15 @@ private:
   std::unique_ptr<FPSPanel> fps_panel_;
   std::unique_ptr<ShaderEditor> shader_editor_;
   std::unique_ptr<LoggingPanel> logging_panel_;
-  std::unique_ptr<pipe::DescriptorSetLayout> offscreen_descriptor_layout_;
-  std::vector<pipe::DescriptorSet> offscreen_descriptor_sets_{};
 
   // state
+  LayoutMode layout_mode_{LayoutMode::Standard};
+  Theme theme_{};
+  ThemeColorSpace theme_color_space_{ThemeColorSpace::Srgb};
+  bool viewport_flip_y_{false};
   Selection selection_{};
   VkViewport viewport_{};
-  scene::CameraInput camera_input_{};
+  bool camera_input_blocked_{false};
   bool viewport_focused_{false};
   bool viewport_hovered_{false};
   bool viewport_focus_requested_{false};
@@ -168,24 +169,26 @@ private:
   bool vulkan_initialized_{false};
   bool created_{false};
   bool frame_started_{false};
-  uint32_t frame_index_{0};
+  std::string output_name_{};
   ImGuiID dockspace_id_{0};
   bool dock_layout_dirty_{false};
   float dpi_scale_{1.0f};
   bool theme_dirty_{true};
   std::vector<std::reference_wrapper<UiComponent>> dock_components_{};
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  std::shared_ptr<const core::Window::EventHandler> platform_events_{};
+#endif
 
   // helpers
   void updateTheme();
-  [[nodiscard]] auto viewportCameraInput() const -> scene::CameraInput;
   void select(Selection selection);
-  void renderFullScreen();
+  void renderFullScreen(VkDescriptorSet viewportTexture);
   void renderDockspace();
   void setupDockingLayout();
   void resetDockingLayout() noexcept;
   void renderMainMenu();
   void renderStatusBar();
-  void renderWorkspacePanels();
+  void renderWorkspacePanels(VkDescriptorSet viewportTexture);
   void renderThemeControls();
 };
 

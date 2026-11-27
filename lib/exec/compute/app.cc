@@ -60,17 +60,20 @@ void ComputeApplication::initVulkan() {
     VKR_CORE_ERROR("invalid compute app config");
   }
 
-  asset_system_ = std::make_unique<util::AssetSystem>(ctx.asset);
+  asset_system_ = std::make_unique<util::AssetSystem>();
+  asset_system_->update(ctx.asset);
   timer_ = std::make_unique<util::Timer>();
 
-  instance_ = std::make_unique<core::Instance>(ctx.instance);
-  device_ = std::make_unique<core::Device>(*instance_, ctx.device);
+  instance_ = std::make_unique<core::Instance>();
+  instance_->update(ctx.instance);
+  device_ = std::make_unique<core::Device>(*instance_);
+  device_->update(ctx.device);
   if (!device_->supportsCompute()) {
     VKR_CORE_ERROR("compute application requires compute queue support");
   }
 
-  command_pool_ =
-      std::make_unique<core::CommandPool>(*device_, ctx.commandPool);
+  command_pool_ = std::make_unique<core::CommandPool>(*device_);
+  command_pool_->update(ctx.commandPool);
   profiler_ =
       std::make_unique<Profiler>(*device_, *command_pool_, ctx.profiler);
   executor_ = std::make_unique<ComputeExecutor>(*device_, *command_pool_);

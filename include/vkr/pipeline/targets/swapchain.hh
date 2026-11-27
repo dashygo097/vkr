@@ -55,14 +55,6 @@ public:
   void destory();
   void update(const SwapchainTargetDesc &desc);
 
-  [[nodiscard]] auto images() const noexcept -> const std::vector<VkImage> & {
-    return vk_color_images_;
-  }
-
-  [[nodiscard]] auto image(size_t index) const -> VkImage {
-    return vk_color_images_.at(index);
-  }
-
   [[nodiscard]] auto imageViews() const -> std::vector<VkImageView>;
 
   [[nodiscard]] auto imageView(size_t index) const -> VkImageView {
@@ -70,7 +62,7 @@ public:
   }
 
   [[nodiscard]] auto imageCount() const noexcept -> size_t {
-    return vk_color_images_.size();
+    return color_image_views_.size();
   }
 
   [[nodiscard]] auto format() const noexcept -> VkFormat {
@@ -110,7 +102,6 @@ private:
 
   // components
   SwapchainTargetDesc desc_{};
-  std::vector<VkImage> vk_color_images_{};
   std::vector<std::unique_ptr<res::ImageView>> color_image_views_{};
   std::unique_ptr<DepthAttachment> depth_;
 };

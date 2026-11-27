@@ -5,6 +5,7 @@
 #include "vkr/core/window.hh"
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace vkr::core {
 
@@ -23,17 +24,12 @@ struct SwapchainDesc {
       return false;
     }
   }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("present", presentMode);
-    ar("minImageCount", minImageCount);
-  }
 };
 
 class Swapchain {
 public:
   explicit Swapchain(const Window &window, const Surface &surface,
-                     const Device &device, const SwapchainDesc &desc);
+                     const Device &device);
   ~Swapchain();
 
   Swapchain(const Swapchain &) = delete;
@@ -61,8 +57,12 @@ public:
 
   [[nodiscard]] auto extent2D() const noexcept -> VkExtent2D { return extent_; }
 
+  [[nodiscard]] auto images() const noexcept -> const std::vector<VkImage> & {
+    return images_;
+  }
+
   [[nodiscard]] auto imageCount() const noexcept -> size_t {
-    return image_count_;
+    return images_.size();
   }
 
   [[nodiscard]] auto presentMode() const noexcept -> VkPresentModeKHR {
@@ -85,7 +85,7 @@ private:
   // state
   VkSurfaceFormatKHR surface_format_{};
   VkExtent2D extent_{};
-  uint32_t image_count_{0};
+  std::vector<VkImage> images_{};
   VkPresentModeKHR present_mode_{VK_PRESENT_MODE_MAX_ENUM_KHR};
 
   void create();

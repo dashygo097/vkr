@@ -11,16 +11,18 @@
 #endif
 
 namespace vkr::core {
-Instance::Instance(InstanceDesc &desc)
-    : desc_(desc), api_version_(desc.apiVersion) {
-  VKR_CORE_INFO("Creating Vulkan Instance: {} ({}.{}.{})", desc_.name,
-                VK_VERSION_MAJOR(desc_.version),
-                VK_VERSION_MINOR(desc_.version),
-                VK_VERSION_PATCH(desc_.version));
+
+void Instance::update(const InstanceDesc &desc) {
+  if (vk_instance_ != VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Instance is already initialized");
+  }
+  VKR_CORE_INFO("Creating Vulkan Instance: {} ({}.{}.{})", desc.name,
+                VK_VERSION_MAJOR(desc.version), VK_VERSION_MINOR(desc.version),
+                VK_VERSION_PATCH(desc.version));
   VKR_CORE_INFO("Requested Vulkan API version: {}.{}.{}",
-                VK_API_VERSION_MAJOR(desc_.apiVersion),
-                VK_API_VERSION_MINOR(desc_.apiVersion),
-                VK_API_VERSION_PATCH(desc_.apiVersion));
+                VK_API_VERSION_MAJOR(desc.apiVersion),
+                VK_API_VERSION_MINOR(desc.apiVersion),
+                VK_API_VERSION_PATCH(desc.apiVersion));
 
   if (!desc.isValid()) {
     VKR_CORE_ERROR("Invalid instance descriptor: provide an application name, "
@@ -49,7 +51,7 @@ Instance::Instance(InstanceDesc &desc)
   }
 
   querySupport();
-  resolveExtensions();
+  resolveExtensions(desc);
   resolveLayers();
 
 #ifndef NDEBUG
@@ -61,11 +63,11 @@ Instance::Instance(InstanceDesc &desc)
 
   VkApplicationInfo appInfo{};
   appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-  appInfo.pApplicationName = desc_.name.c_str();
-  appInfo.applicationVersion = desc_.version;
+  appInfo.pApplicationName = desc.name.c_str();
+  appInfo.applicationVersion = desc.version;
   appInfo.pEngineName = "vkr";
   appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-  appInfo.apiVersion = api_version_;
+  appInfo.apiVersion = desc.apiVersion;
 
   VkInstanceCreateInfo createInfo{};
   createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -113,7 +115,8 @@ Instance::Instance(InstanceDesc &desc)
   createInfo.pNext = nullptr;
 #endif
 
-  const auto result = vkCreateInstance(&createInfo, nullptr, &vk_instance_);
+  VkInstance instance{VK_NULL_HANDLE};
+  const auto result = vkCreateInstance(&createInfo, nullptr, &instance);
   if (result != VK_SUCCESS) {
     VKR_CORE_ERROR("Failed to create Vulkan instance. VkResult: {}",
                    static_cast<int>(result));
@@ -122,9 +125,18 @@ Instance::Instance(InstanceDesc &desc)
 #ifndef NDEBUG
   if (!enabled_layers_.empty() &&
       hasExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME)) {
-    debug_messenger_ = std::make_unique<DebugMessenger>(vk_instance_);
+    try {
+      debug_messenger_ = std::make_unique<DebugMessenger>(instance);
+    } catch (...) {
+      vkDestroyInstance(instance, nullptr);
+      throw;
+    }
   }
 #endif
+
+  vk_instance_ = instance;
+  surface_integration_ = desc.surfaceIntegration;
+  api_version_ = desc.apiVersion;
 
   for (const auto &ext : enabled_extensions_) {
     VKR_CORE_TRACE("Enabled Extension: {}", ext);
@@ -140,8 +152,9 @@ Instance::~Instance() {
 #ifndef NDEBUG
   debug_messenger_.reset();
 #endif
-  vkDestroyInstance(vk_instance_, nullptr);
-  vk_instance_ = VK_NULL_HANDLE;
+  if (vk_instance_ != VK_NULL_HANDLE) {
+    vkDestroyInstance(vk_instance_, nullptr);
+  }
 }
 
 void Instance::querySupport() {
@@ -157,11 +170,11 @@ void Instance::querySupport() {
   vkEnumerateInstanceLayerProperties(&layerCount, available_layers_.data());
 }
 
-void Instance::resolveExtensions() {
+void Instance::resolveExtensions(const InstanceDesc &desc) {
   enabled_extensions_.clear();
 
-  if (desc_.surfaceIntegration != SurfaceIntegration::None) {
-    if (desc_.surfaceIntegration != defaultSurfaceIntegration) {
+  if (desc.surfaceIntegration != SurfaceIntegration::None) {
+    if (desc.surfaceIntegration != defaultSurfaceIntegration) {
       VKR_CORE_ERROR(
           "Requested window backend is unavailable in this VKR build");
     }
@@ -214,7 +227,7 @@ void Instance::resolveExtensions() {
   }
 #endif
 
-  for (const auto &extension : desc_.requiredExtensions) {
+  for (const auto &extension : desc.requiredExtensions) {
     if (!supportsExtension(extension)) {
       VKR_CORE_ERROR("Required instance extension is not available: {}",
                      extension);
@@ -226,7 +239,7 @@ void Instance::resolveExtensions() {
     }
   }
 
-  for (const auto &extension : desc_.optionalExtensions) {
+  for (const auto &extension : desc.optionalExtensions) {
     if (!supportsExtension(extension)) {
       VKR_CORE_WARN("Optional instance extension is not available: {}",
                     extension);

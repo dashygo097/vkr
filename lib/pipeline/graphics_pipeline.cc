@@ -1,6 +1,8 @@
 #include "vkr/pipeline/graphics_pipeline.hh"
 #include "vkr/logger.hh"
 #include "vkr/pipeline/render_pass.hh"
+#include <algorithm>
+#include <vulkan/vulkan_format_traits.hpp>
 
 namespace vkr::pipe {
 
@@ -30,7 +32,66 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   if (!nextDesc.isValid()) {
     VKR_PIPE_ERROR("Invalid graphics pipeline descriptor");
   }
-  nextDesc.vertexInput.validate(device_);
+
+  const auto &input = nextDesc.vertexInput;
+  if (!input.isValid()) {
+    VKR_PIPE_ERROR("Vertex input requires unique bindings/locations, valid "
+                   "rates, and attributes within declared bindings");
+  }
+  const auto &limits = device_.properties().limits;
+  if (input.bindings.size() > limits.maxVertexInputBindings ||
+      input.attributes.size() > limits.maxVertexInputAttributes) {
+    VKR_PIPE_ERROR("Vertex input exceeds device binding/attribute limits");
+  }
+  for (const auto &binding : input.bindings) {
+    if (binding.binding >= limits.maxVertexInputBindings ||
+        binding.stride > limits.maxVertexInputBindingStride) {
+      VKR_PIPE_ERROR("Vertex binding {} has an unsupported index or stride {}",
+                     binding.binding, binding.stride);
+    }
+  }
+  std::vector<uint32_t> locations;
+  locations.reserve(input.attributes.size());
+  for (const auto &attribute : input.attributes) {
+    if (attribute.location >= limits.maxVertexInputAttributes ||
+        attribute.offset > limits.maxVertexInputAttributeOffset) {
+      VKR_PIPE_ERROR(
+          "Vertex attribute {} exceeds device location/offset limits",
+          attribute.location);
+    }
+    if ((device_.formatProperties(attribute.format).bufferFeatures &
+         VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) == 0) {
+      VKR_PIPE_ERROR("Format {} cannot be used for vertex attributes",
+                     static_cast<int>(attribute.format));
+    }
+    const auto format = static_cast<vk::Format>(attribute.format);
+    const auto bytes = vk::blockSize(format);
+    const auto binding =
+        std::find_if(input.bindings.begin(), input.bindings.end(),
+                     [&attribute](const auto &value) -> bool {
+                       return value.binding == attribute.binding;
+                     });
+    if (bytes == 0 || bytes > binding->stride - attribute.offset) {
+      VKR_PIPE_ERROR("Vertex attribute {} exceeds binding {} stride",
+                     attribute.location, attribute.binding);
+    }
+    const uint32_t span =
+        vk::componentBits(format, 0) == 64 && vk::componentCount(format) > 2
+            ? 2U
+            : 1U;
+    if (span > limits.maxVertexInputAttributes - attribute.location) {
+      VKR_PIPE_ERROR("Vertex attribute {} spans beyond the device limit",
+                     attribute.location);
+    }
+    for (uint32_t index = 0; index < span; ++index) {
+      const auto location = attribute.location + index;
+      if (std::find(locations.begin(), locations.end(), location) !=
+          locations.end()) {
+        VKR_PIPE_ERROR("Vertex attribute locations overlap at {}", location);
+      }
+      locations.push_back(location);
+    }
+  }
 
   if (render_pass_.renderPass() == VK_NULL_HANDLE) {
     VKR_PIPE_ERROR("Graphics pipeline '{}' requires a valid render pass",
@@ -62,7 +123,17 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
     nextShaderModules.push_back(std::move(module));
   }
 
-  auto vertexInput = nextDesc.vertexInput.createInfo();
+  VkPipelineVertexInputStateCreateInfo vertexInput{};
+  vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+  vertexInput.vertexBindingDescriptionCount =
+      static_cast<uint32_t>(input.bindings.size());
+  vertexInput.pVertexBindingDescriptions =
+      input.bindings.empty() ? nullptr : input.bindings.data();
+  vertexInput.vertexAttributeDescriptionCount =
+      static_cast<uint32_t>(input.attributes.size());
+  vertexInput.pVertexAttributeDescriptions =
+      input.attributes.empty() ? nullptr : input.attributes.data();
+
   auto inputAssembly = nextDesc.inputAssembly.createInfo();
   auto tessellation = nextDesc.tessellation.createInfo();
   auto viewport = nextDesc.viewport.createInfo();

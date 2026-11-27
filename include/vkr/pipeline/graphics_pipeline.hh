@@ -1440,9 +1440,9 @@ struct GraphicsPipelineDesc {
         .cullBack();
   }
 
-  [[nodiscard]] static auto wireframePreset(std::string pipelineName,
-                                            VertexInputDesc vertexInputDesc,
-                                            float lineWidth = 1.0f)
+  [[nodiscard]] static auto wireframe(std::string pipelineName,
+                                      VertexInputDesc vertexInputDesc,
+                                      float lineWidth = 1.0f)
       -> GraphicsPipelineDesc {
     GraphicsPipelineDesc desc{};
     return desc.setName(std::move(pipelineName))

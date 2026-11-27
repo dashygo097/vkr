@@ -18,11 +18,13 @@ constexpr ImVec2 nodeSpacing{4.5f, 2.3f};
 
 } // namespace
 
-ExecGraphPanel::ExecGraphPanel(const exec::Graph &graph,
-                               const Selection &selection,
+ExecGraphPanel::ExecGraphPanel(const Selection &selection,
                                std::function<void(Selection)> onSelect)
     : UiComponent("Exec Graph"), selection_(selection),
-      on_select_(std::move(onSelect)) {
+      on_select_(std::move(onSelect)) {}
+
+void ExecGraphPanel::attachGraph(const exec::Graph &graph) {
+  detachGraph();
   const auto order = graph.executionOrder();
   passes_.reserve(order.size());
   std::unordered_map<std::string, size_t> indices{};
@@ -48,6 +50,14 @@ ExecGraphPanel::ExecGraphPanel(const exec::Graph &graph,
   }
 
   layoutGraph();
+}
+
+void ExecGraphPanel::detachGraph() noexcept {
+  passes_.clear();
+  edges_.clear();
+  graph_min_ = {};
+  graph_max_ = {};
+  dragging_canvas_ = false;
 }
 
 void ExecGraphPanel::layoutGraph() {

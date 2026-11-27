@@ -1,9 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <unordered_map>
-#include <vulkan/vulkan.h>
 
 #if defined(VKR_WINDOW_BACKEND_GLFW) == defined(VKR_WINDOW_BACKEND_SDL3)
 #error "Select exactly one VKR window backend"
@@ -11,6 +11,8 @@
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <functional>
+#include <memory>
+#include <vector>
 struct SDL_Window;
 union SDL_Event;
 
@@ -46,29 +48,28 @@ struct WindowDesc {
   [[nodiscard]] auto isValid() const noexcept -> bool {
     return !title.empty() && width > 0 && height > 0;
   }
+};
 
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("title", title);
-    ar("width", width);
-    ar("height", height);
-    ar("resizable", resizable);
+struct WindowSnapshot {
+  uint32_t width{0};
+  uint32_t height{0};
+
+  [[nodiscard]] auto isValid() const noexcept -> bool {
+    constexpr auto max = std::numeric_limits<int>::max();
+    return width > 0 && height > 0 && width <= max && height <= max;
   }
 };
 
 class Window {
 public:
-  explicit Window(WindowDesc &desc);
+  explicit Window() = default;
   ~Window();
 
   Window(const Window &) = delete;
   auto operator=(const Window &) -> Window & = delete;
 
-  [[nodiscard]] auto width() const noexcept -> uint32_t { return desc_.width; }
-
-  [[nodiscard]] auto height() const noexcept -> uint32_t {
-    return desc_.height;
-  }
-
+  [[nodiscard]] auto width() const noexcept -> uint32_t { return width_; }
+  [[nodiscard]] auto height() const noexcept -> uint32_t { return height_; }
   [[nodiscard]] auto ratio() const noexcept -> float {
     if (height() == 0) {
       return 1.0f;
@@ -78,10 +79,13 @@ public:
   }
 
   [[nodiscard]] auto shouldClose() const -> bool;
+  void update(const WindowDesc &desc);
   void requestClose() const;
   void pollEvents() const;
-  [[nodiscard]] auto framebufferSize() const -> VkExtent2D;
-  void waitForFramebufferSize();
+  void waitUntilDrawable();
+
+  void restore(const WindowSnapshot &snapshot);
+  [[nodiscard]] auto snapshot() const -> WindowSnapshot;
 
   [[nodiscard]] auto framebufferResized() const noexcept -> bool {
     return framebuffer_resized_;
@@ -98,25 +102,30 @@ public:
   }
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  void setEventHandler(std::function<void(const SDL_Event &)> handler) const;
+  using EventHandler = std::function<void(const SDL_Event &)>;
 
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
-  [[nodiscard]] auto glfwWindow() const noexcept -> GLFWwindow * {
-    return nativeWindow();
-  }
+  // The handler stays subscribed while the caller retains its connection.
+  [[nodiscard]] static auto observeEvents(NativeWindow &window,
+                                          EventHandler handler)
+      -> std::shared_ptr<const EventHandler>;
+  void setEventHandler(EventHandler handler) const;
 
 #endif
 
 private:
-  // components
-  WindowDesc &desc_;
   NativeWindow *window_{nullptr};
+  uint32_t width_{0};
+  uint32_t height_{0};
   bool framebuffer_resized_{false};
 
-  void handleFramebufferResize(VkExtent2D extent);
+  void updateFramebufferSize();
 #ifdef VKR_WINDOW_BACKEND_SDL3
   mutable bool close_requested_{false};
-  mutable std::function<void(const SDL_Event &)> event_handler_;
+  mutable std::shared_ptr<const EventHandler> event_handler_{};
+  using EventObservers = std::vector<std::weak_ptr<const EventHandler>>;
+  mutable std::shared_ptr<const EventObservers> event_observers_{};
+  void
+  addEventObserver(const std::shared_ptr<const EventHandler> &handler) const;
   static void dispatchEvent(const SDL_Event &event);
 
 #elif defined(VKR_WINDOW_BACKEND_GLFW)

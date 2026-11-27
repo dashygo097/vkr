@@ -16,12 +16,6 @@ struct ProfilerDesc {
   bool logReport{true};
 
   [[nodiscard]] auto isValid() const noexcept -> bool { return maxScopes > 0; }
-
-  template <typename Archive> auto serialize(Archive &ar) -> void {
-    ar("enableGpuTimestamps", enableGpuTimestamps);
-    ar("maxScopes", maxScopes);
-    ar("logReport", logReport);
-  }
 };
 
 struct ProfileSample {

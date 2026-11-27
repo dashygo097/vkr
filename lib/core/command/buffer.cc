@@ -64,7 +64,7 @@ void CommandBuffer::reset(VkCommandBufferResetFlags flags) {
   if (!valid()) {
     VKR_CORE_ERROR("Cannot reset an invalid command buffer");
   }
-  if ((command_pool_.desc_.flags &
+  if ((command_pool_.flags_ &
        VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT) == 0) {
     VKR_CORE_ERROR(
         "Command buffer reset requires a pool supporting individual resets");

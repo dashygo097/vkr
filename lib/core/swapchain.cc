@@ -2,6 +2,7 @@
 #include "vkr/logger.hh"
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace vkr::core {
@@ -43,11 +44,10 @@ auto chooseSwapExtent(const Window &window,
     return capabilities.currentExtent;
   }
 
-  const auto extent = window.framebufferSize();
   return {
-      std::clamp(extent.width, capabilities.minImageExtent.width,
+      std::clamp(window.width(), capabilities.minImageExtent.width,
                  capabilities.maxImageExtent.width),
-      std::clamp(extent.height, capabilities.minImageExtent.height,
+      std::clamp(window.height(), capabilities.minImageExtent.height,
                  capabilities.maxImageExtent.height),
   };
 }
@@ -68,10 +68,8 @@ auto chooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported)
 } // namespace
 
 Swapchain::Swapchain(const Window &window, const Surface &surface,
-                     const Device &device, const SwapchainDesc &desc)
-    : window_(window), surface_(surface), device_(device), desc_(desc) {
-  create();
-}
+                     const Device &device)
+    : window_(window), surface_(surface), device_(device) {}
 
 Swapchain::~Swapchain() { destroy(); }
 
@@ -80,7 +78,11 @@ void Swapchain::update(const SwapchainDesc &desc) {
     VKR_CORE_ERROR("Invalid swapchain descriptor");
   }
   desc_ = desc;
-  recreate();
+  if (vk_swapchain_ == VK_NULL_HANDLE) {
+    create();
+  } else {
+    recreate();
+  }
 }
 
 void Swapchain::recreate() {
@@ -201,23 +203,38 @@ void Swapchain::create() {
     VKR_CORE_ERROR("Failed to create swapchain");
   }
 
-  uint32_t actualImageCount = 0;
-  if (vkGetSwapchainImagesKHR(device_.device(), swapchain, &actualImageCount,
-                              nullptr) != VK_SUCCESS ||
-      actualImageCount == 0) {
+  std::vector<VkImage> images;
+  try {
+    uint32_t count = 0;
+    VkResult result;
+    do {
+      if (vkGetSwapchainImagesKHR(device_.device(), swapchain, &count,
+                                  nullptr) != VK_SUCCESS ||
+          count == 0) {
+        VKR_CORE_ERROR("Failed to query swapchain image count");
+      }
+      images.resize(count);
+      result = vkGetSwapchainImagesKHR(device_.device(), swapchain, &count,
+                                       images.data());
+    } while (result == VK_INCOMPLETE);
+    if (result != VK_SUCCESS || count == 0) {
+      VKR_CORE_ERROR("Failed to query swapchain images");
+    }
+    images.resize(count);
+  } catch (...) {
     vkDestroySwapchainKHR(device_.device(), swapchain, nullptr);
-    VKR_CORE_ERROR("Failed to query swapchain images");
+    throw;
   }
 
   vk_swapchain_ = swapchain;
   surface_format_ = surfaceFormat;
   extent_ = extent;
-  image_count_ = actualImageCount;
+  images_ = std::move(images);
   present_mode_ = presentMode;
 
   VKR_CORE_INFO(
       "Swapchain created: extent={}x{}, images={}, format={}, presentMode={}",
-      extent_.width, extent_.height, image_count_,
+      extent_.width, extent_.height, images_.size(),
       static_cast<int>(surface_format_.format),
       static_cast<int>(present_mode_));
 }
@@ -229,7 +246,7 @@ void Swapchain::destroy() {
   }
   surface_format_ = {};
   extent_ = {};
-  image_count_ = 0;
+  images_.clear();
   present_mode_ = VK_PRESENT_MODE_MAX_ENUM_KHR;
 }
 

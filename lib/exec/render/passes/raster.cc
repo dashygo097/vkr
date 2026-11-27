@@ -6,35 +6,6 @@
 #include <string_view>
 
 namespace vkr::exec {
-namespace {
-
-void bindSource(pipe::DescriptorSet &set, std::string_view passName,
-                size_t sourceIndex, const pipe::OffscreenTarget &source,
-                const RenderPassInputDesc &input) {
-  switch (input.kind) {
-  case RenderPassInputKind::Color: {
-    if (!source.hasColor() || !source.color().hasSampler()) {
-      VKR_EXEC_ERROR(
-          "RasterPass '{}' source {} needs a sampled color attachment",
-          std::string(passName), sourceIndex);
-    }
-    set.texture(input.binding, source.color());
-    break;
-  }
-  case RenderPassInputKind::Depth: {
-    const auto *depth = source.depth();
-    if (depth == nullptr || !depth->hasSampler()) {
-      VKR_EXEC_ERROR(
-          "RasterPass '{}' source {} needs a sampled depth attachment",
-          std::string(passName), sourceIndex);
-    }
-    set.texture(input.binding, *depth);
-    break;
-  }
-  }
-}
-
-} // namespace
 
 RasterPass::RasterPass(RenderExecutor &executor, const core::Device &device)
     : executor_(executor), device_(device), descriptor_pool_(device) {
@@ -452,8 +423,10 @@ void RasterPass::createDescriptors() {
                      sources_[index].get().name());
     }
     for (uint32_t frame = 0; frame < descriptor_sets_.size(); ++frame) {
-      bindSource(descriptor_sets_[frame].at(inputs[index].setIndex), name(),
-                 index, source->get().target(frame), inputs[index]);
+      const auto &input = inputs[index];
+      descriptor_sets_[frame]
+          .at(input.setIndex)
+          .texture(input.binding, source->get().target(frame), input.aspect());
     }
   }
 }

@@ -19,6 +19,7 @@ namespace vkr::pipe {
 class DescriptorPool;
 class ColorAttachment;
 class DepthAttachment;
+class OffscreenTarget;
 
 class DescriptorSet {
 public:
@@ -54,6 +55,8 @@ public:
       -> DescriptorSet &;
   auto texture(uint32_t binding, const DepthAttachment &attachment)
       -> DescriptorSet &;
+  auto texture(uint32_t binding, const OffscreenTarget &target,
+               VkImageAspectFlagBits aspect) -> DescriptorSet &;
 
   [[nodiscard]] auto set() const noexcept -> VkDescriptorSet { return set_; }
   [[nodiscard]] auto valid() const noexcept -> bool {

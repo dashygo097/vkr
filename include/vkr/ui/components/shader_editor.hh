@@ -31,8 +31,10 @@ struct ShaderEditorPipelineState {
 
 class ShaderEditor final : public UiComponent {
 public:
-  ShaderEditor(exec::Graph &graph, ImFont &codeFont);
+  explicit ShaderEditor(ImFont &codeFont);
 
+  void attachGraph(exec::Graph &graph);
+  void detachGraph() noexcept;
   void update();
 
 private:
@@ -97,28 +99,24 @@ private:
   // shader desc helpers
   [[nodiscard]] static auto findShader(pipe::GraphicsPipelineDesc &desc,
                                        VkShaderStageFlagBits stage)
-      -> std::optional<
-          std::reference_wrapper<pipe::GraphicsShaderStageDesc>>;
+      -> std::optional<std::reference_wrapper<pipe::GraphicsShaderStageDesc>>;
 
-  [[nodiscard]] static auto
-  findShader(const pipe::GraphicsPipelineDesc &desc,
-             VkShaderStageFlagBits stage)
+  [[nodiscard]] static auto findShader(const pipe::GraphicsPipelineDesc &desc,
+                                       VkShaderStageFlagBits stage)
       -> std::optional<
           std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>;
 
-  [[nodiscard]] static auto
-  shaderSource(std::optional<
-               std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
-                   shader) -> std::string;
+  [[nodiscard]] static auto shaderSource(
+      std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
+          shader) -> std::string;
 
   [[nodiscard]] static auto
   shaderLabel(const pipe::GraphicsShaderStageDesc &shader,
               const std::string &fallback) -> std::string;
 
-  [[nodiscard]] static auto
-  shaderPath(std::optional<
-             std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
-                 shader) -> std::string;
+  [[nodiscard]] static auto shaderPath(
+      std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
+          shader) -> std::string;
 
   [[nodiscard]] static auto
   makeShaderModule(VkShaderStageFlagBits stage, std::string source,

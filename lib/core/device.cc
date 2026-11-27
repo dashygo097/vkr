@@ -7,32 +7,51 @@
 #include <vulkan/vulkan_core.h>
 
 namespace vkr::core {
-Device::Device(const Instance &instance, DeviceDesc &deviceDesc)
-    : instance_(instance), desc_(deviceDesc) {
-  VKR_CORE_INFO("Creating logical device...");
+Device::Device(const Instance &instance) : instance_(instance) {}
 
-  pickPhysicalDevice();
-  createLogicalDevice();
+Device::Device(const Instance &instance, const Surface &surface)
+    : instance_(instance), surface_(std::cref(surface)) {}
+
+void Device::update(const DeviceDesc &desc) {
+  if (vk_logical_device_ != VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Device is already initialized");
+  }
+  if (instance_.instance() == VK_NULL_HANDLE) {
+    VKR_CORE_ERROR("Device requires an initialized instance");
+  }
+  VKR_CORE_INFO("Creating logical device...");
+  try {
+    pickPhysicalDevice(desc);
+    createLogicalDevice();
+  } catch (...) {
+    if (vk_logical_device_ != VK_NULL_HANDLE) {
+      vkDestroyDevice(vk_logical_device_, nullptr);
+      vk_logical_device_ = VK_NULL_HANDLE;
+    }
+    vk_physical_device_ = VK_NULL_HANDLE;
+    properties_ = {};
+    memory_properties_ = {};
+    features_ = {};
+    api_version_ = 0;
+    cmd_begin_rendering_ = nullptr;
+    cmd_end_rendering_ = nullptr;
+    available_extensions_.clear();
+    enabled_extensions_.clear();
+    queue_families_.clear();
+    graphics_family_ = VK_QUEUE_FAMILY_IGNORED;
+    present_family_ = VK_QUEUE_FAMILY_IGNORED;
+    compute_family_ = VK_QUEUE_FAMILY_IGNORED;
+    transfer_family_ = VK_QUEUE_FAMILY_IGNORED;
+    vk_graphics_queue_ = VK_NULL_HANDLE;
+    vk_present_queue_ = VK_NULL_HANDLE;
+    vk_compute_queue_ = VK_NULL_HANDLE;
+    vk_transfer_queue_ = VK_NULL_HANDLE;
+    throw;
+  }
 
   for (const auto &ext : enabled_extensions_) {
     VKR_CORE_TRACE("Enabled Extension: {}", ext);
   }
-
-  VKR_CORE_INFO("Logical device created successfully.");
-}
-
-Device::Device(const Instance &instance, const Surface &surface,
-               DeviceDesc &deviceDesc)
-    : instance_(instance), surface_(std::cref(surface)), desc_(deviceDesc) {
-  VKR_CORE_INFO("Creating logical device...");
-
-  pickPhysicalDevice();
-  createLogicalDevice();
-
-  for (const auto &ext : enabled_extensions_) {
-    VKR_CORE_TRACE("Enabled Extension: {}", ext);
-  }
-
   VKR_CORE_INFO("Logical device created successfully.");
 }
 
@@ -49,7 +68,7 @@ void Device::waitIdle() const {
   }
 }
 
-void Device::pickPhysicalDevice() {
+void Device::pickPhysicalDevice(const DeviceDesc &desc) {
   uint32_t deviceCount = 0;
   vkEnumeratePhysicalDevices(instance_.instance(), &deviceCount, nullptr);
   VKR_CORE_INFO("Found {} Vulkan-compatible device(s): ", deviceCount);
@@ -111,7 +130,7 @@ void Device::pickPhysicalDevice() {
     VKR_CORE_TRACE("  -- Transfer: {}",
                    supportsTransfer() ? "supported" : "unsupported");
 
-    if (!resolveExtensions(apiVersion)) {
+    if (!resolveExtensions(desc, apiVersion)) {
       VKR_CORE_WARN("Skipping device with missing required extension(s): {}",
                     properties.deviceName);
       continue;
@@ -272,7 +291,8 @@ void Device::queryDeviceSupport(VkPhysicalDevice device) {
                                            queue_families_.data());
 }
 
-auto Device::resolveExtensions(uint32_t apiVersion) -> bool {
+auto Device::resolveExtensions(const DeviceDesc &desc, uint32_t apiVersion)
+    -> bool {
   enabled_extensions_.clear();
 
   if (apiVersion < VK_API_VERSION_1_3) {
@@ -303,7 +323,7 @@ auto Device::resolveExtensions(uint32_t apiVersion) -> bool {
     }
   }
 
-  for (const auto &extension : desc_.requiredExtensions) {
+  for (const auto &extension : desc.requiredExtensions) {
     if (!hasExtension(extension)) {
       VKR_CORE_WARN("Required device extension is not available: {}",
                     extension);
@@ -316,7 +336,7 @@ auto Device::resolveExtensions(uint32_t apiVersion) -> bool {
     }
   }
 
-  for (const auto &extension : desc_.optionalExtensions) {
+  for (const auto &extension : desc.optionalExtensions) {
     if (!hasExtension(extension)) {
       VKR_CORE_WARN("Optional device extension is not available: {}",
                     extension);

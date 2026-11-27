@@ -1,42 +1,9 @@
 #include "vkr/ui/theme.hh"
 #include "vkr/logger.hh"
+#include <cmath>
+#include <imgui.h>
 
 namespace vkr::ui {
-
-auto Theme::accentColor(ThemeAccent accent) noexcept -> ImVec4 {
-  switch (accent) {
-  case ThemeAccent::Red:
-    return ImVec4{0.95f, 0.25f, 0.25f, 1.00f};
-  case ThemeAccent::Blue:
-    return ImVec4{0.32f, 0.60f, 0.94f, 1.00f};
-  case ThemeAccent::Green:
-    return ImVec4{0.25f, 0.80f, 0.45f, 1.00f};
-  case ThemeAccent::Purple:
-    return ImVec4{0.65f, 0.40f, 1.00f, 1.00f};
-  case ThemeAccent::Amber:
-    return ImVec4{1.00f, 0.62f, 0.20f, 1.00f};
-  }
-
-  return ImVec4{0.32f, 0.60f, 0.94f, 1.00f};
-}
-
-auto Theme::accentHoverColor(ThemeAccent accent) noexcept -> ImVec4 {
-  ImVec4 color = accentColor(accent);
-  color.x = color.x + (1.0f - color.x) * 0.15f;
-  color.y = color.y + (1.0f - color.y) * 0.15f;
-  color.z = color.z + (1.0f - color.z) * 0.15f;
-  color.w = 1.0f;
-  return color;
-}
-
-auto Theme::accentActiveColor(ThemeAccent accent) noexcept -> ImVec4 {
-  ImVec4 color = accentColor(accent);
-  color.x *= 0.80f;
-  color.y *= 0.80f;
-  color.z *= 0.80f;
-  color.w = 1.0f;
-  return color;
-}
 
 namespace {
 
@@ -50,25 +17,25 @@ auto linearToSrgb(float value) -> float {
                              : 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
 }
 
-auto color(uint32_t rgb, float alpha = 1.0f) -> ImVec4 {
+constexpr auto color(uint32_t rgb, float alpha = 1.0f) -> ImVec4 {
   return {((rgb >> 16) & 0xff) / 255.0f, ((rgb >> 8) & 0xff) / 255.0f,
           (rgb & 0xff) / 255.0f, alpha};
 }
 
-auto lightAccentColor(ThemeAccent accent) noexcept -> ImVec4 {
+auto accentColor(ThemeAccent accent, bool dark) noexcept -> ImVec4 {
   switch (accent) {
   case ThemeAccent::Red:
-    return color(0x550a13);
-  case ThemeAccent::Green:
-    return color(0x07361b);
-  case ThemeAccent::Purple:
-    return color(0x371067);
-  case ThemeAccent::Amber:
-    return color(0x4b2404);
+    return dark ? ImVec4{0.95f, 0.25f, 0.25f, 1.00f} : color(0x550a13);
   case ThemeAccent::Blue:
-    return color(0x071d59);
+    return dark ? ImVec4{0.32f, 0.60f, 0.94f, 1.00f} : color(0x071d59);
+  case ThemeAccent::Green:
+    return dark ? ImVec4{0.25f, 0.80f, 0.45f, 1.00f} : color(0x07361b);
+  case ThemeAccent::Purple:
+    return dark ? ImVec4{0.65f, 0.40f, 1.00f, 1.00f} : color(0x371067);
+  case ThemeAccent::Amber:
+    return dark ? ImVec4{1.00f, 0.62f, 0.20f, 1.00f} : color(0x4b2404);
   }
-  return color(0x071d59);
+  return dark ? ImVec4{0.32f, 0.60f, 0.94f, 1.00f} : color(0x071d59);
 }
 
 struct Palette {
@@ -81,6 +48,30 @@ struct Palette {
   ImVec4 hover;
   ImVec4 pressed;
   ImVec4 border;
+};
+
+constexpr Palette darkPalette{
+    /*text=*/color(0xe7edf6),
+    /*mutedText=*/color(0xa2afc1),
+    /*panel=*/color(0x212731),
+    /*inset=*/color(0x171c24),
+    /*chrome=*/color(0x191f28),
+    /*control=*/color(0x2e3846),
+    /*hover=*/color(0x3d4a5c),
+    /*pressed=*/color(0x46586e),
+    /*border=*/color(0x364251),
+};
+
+constexpr Palette lightPalette{
+    /*text=*/color(0x070c16),
+    /*mutedText=*/color(0x172132),
+    /*panel=*/color(0xbec7d3),
+    /*inset=*/color(0xafbbca),
+    /*chrome=*/color(0x9eacbe),
+    /*control=*/color(0xa0afc1),
+    /*hover=*/color(0x91a2b8),
+    /*pressed=*/color(0x8296af),
+    /*border=*/color(0x63748a),
 };
 
 void applyPalette(ImGuiStyle &style, const Palette &palette) {
@@ -126,71 +117,88 @@ void applyPalette(ImGuiStyle &style, const Palette &palette) {
 
 } // namespace
 
-void Theme::applyDarkBase(ImGuiStyle &style) {
-  const Palette palette{
-      /*text=*/color(0xe7edf6),
-      /*mutedText=*/color(0xa2afc1),
-      /*panel=*/color(0x212731),
-      /*inset=*/color(0x171c24),
-      /*chrome=*/color(0x191f28),
-      /*control=*/color(0x2e3846),
-      /*hover=*/color(0x3d4a5c),
-      /*pressed=*/color(0x46586e),
-      /*border=*/color(0x364251),
-  };
-  applyPalette(style, palette);
+auto ThemeDesc::isValid() const noexcept -> bool {
+  return accent <= ThemeAccent::Amber &&
+         (density == ThemeDensity::Compact ||
+          density == ThemeDensity::Comfortable) &&
+         std::isfinite(rounding) && rounding >= 0.0f && rounding <= 10.0f &&
+         std::isfinite(alpha) && alpha >= 0.35f && alpha <= 1.0f &&
+         std::isfinite(scale) && scale >= 0.75f && scale <= 2.0f &&
+         std::isfinite(textScale) && textScale >= Theme::minTextScale &&
+         textScale <= Theme::maxTextScale;
 }
 
-void Theme::applyLightBase(ImGuiStyle &style) {
-  const Palette palette{
-      /*text=*/color(0x070c16),
-      /*mutedText=*/color(0x172132),
-      /*panel=*/color(0xbec7d3),
-      /*inset=*/color(0xafbbca),
-      /*chrome=*/color(0x9eacbe),
-      /*control=*/color(0xa0afc1),
-      /*hover=*/color(0x91a2b8),
-      /*pressed=*/color(0x8296af),
-      /*border=*/color(0x63748a),
-  };
-  applyPalette(style, palette);
+auto ThemeSnapshot::isValid() const noexcept -> bool {
+  return accent <= ThemeAccent::Amber &&
+         (density == ThemeDensity::Compact ||
+          density == ThemeDensity::Comfortable) &&
+         std::isfinite(rounding) && rounding >= 0.0f && rounding <= 10.0f &&
+         std::isfinite(alpha) && alpha >= 0.35f && alpha <= 1.0f &&
+         std::isfinite(scale) && scale >= 0.75f && scale <= 2.0f &&
+         std::isfinite(textScale) && textScale >= Theme::minTextScale &&
+         textScale <= Theme::maxTextScale;
 }
 
-auto Theme::loadFonts() -> std::pair<std::reference_wrapper<ImFont>,
-                                     std::reference_wrapper<ImFont>> {
-  auto &atlas = *ImGui::GetIO().Fonts;
-  if (!atlas.AddFontDefaultVector()) {
-    VKR_UI_ERROR("Failed to load the default font");
+void Theme::update(const ThemeDesc &desc) {
+  if (!desc.isValid()) {
+    VKR_UI_ERROR("Invalid theme descriptor");
   }
-  auto &font = *atlas.Fonts.back();
-  return {font, font};
+  accent_ = desc.accent;
+  density_ = desc.density;
+  rounding_ = desc.rounding;
+  alpha_ = desc.alpha;
+  dark_ = desc.dark;
+  scale_ = desc.scale;
+  text_scale_ = desc.textScale;
+  control_borders_ = desc.controlBorders;
 }
 
-void Theme::apply(const ThemeDesc &config, float dpiScale) {
-  if (!config.isValid() || !std::isfinite(dpiScale) || dpiScale <= 0.0f) {
-    VKR_UI_ERROR("Invalid theme or DPI scale");
+void Theme::restore(const ThemeSnapshot &snapshot) {
+  if (!snapshot.isValid()) {
+    VKR_UI_ERROR("Invalid theme snapshot");
+  }
+  accent_ = snapshot.accent;
+  density_ = snapshot.density;
+  rounding_ = snapshot.rounding;
+  alpha_ = snapshot.alpha;
+  dark_ = snapshot.dark;
+  scale_ = snapshot.scale;
+  text_scale_ = snapshot.textScale;
+  control_borders_ = snapshot.controlBorders;
+}
+
+auto Theme::snapshot() const noexcept -> ThemeSnapshot {
+  return {accent_,  rounding_, alpha_,      dark_,
+          density_, scale_,    text_scale_, control_borders_};
+}
+
+void Theme::apply(ImGuiStyle &style, float dpiScale,
+                  ThemeColorSpace targetColorSpace) const {
+  if (!std::isfinite(dpiScale) || dpiScale <= 0.0f) {
+    VKR_UI_ERROR("Invalid theme DPI scale");
   }
 
-  auto &style = ImGui::GetStyle();
   style = ImGuiStyle{};
-  if (config.dark) {
+  if (dark_) {
     ImGui::StyleColorsDark(&style);
-    applyDarkBase(style);
   } else {
     ImGui::StyleColorsLight(&style);
-    applyLightBase(style);
   }
+  applyPalette(style, dark_ ? darkPalette : lightPalette);
 
-  const ImVec4 accent = config.dark ? accentColor(config.accent)
-                                    : lightAccentColor(config.accent);
-  const ImVec4 accentHover =
-      config.dark ? accentHoverColor(config.accent) : accent;
-  const ImVec4 accentActive = config.dark ? accentActiveColor(config.accent)
-                                          : style.Colors[ImGuiCol_Text];
-  const float headerAlpha = config.dark ? 0.18f : 0.14f;
-  const float headerHoverAlpha = config.dark ? 0.24f : 0.23f;
+  const auto accent = accentColor(accent_, dark_);
+  auto accentHover = accent;
+  auto accentActive = style.Colors[ImGuiCol_Text];
+  if (dark_) {
+    accentHover = {accent.x + (1.0f - accent.x) * 0.15f,
+                   accent.y + (1.0f - accent.y) * 0.15f,
+                   accent.z + (1.0f - accent.z) * 0.15f, 1.0f};
+    accentActive = {accent.x * 0.80f, accent.y * 0.80f, accent.z * 0.80f, 1.0f};
+  }
+  const float headerAlpha = dark_ ? 0.18f : 0.14f;
+  const float headerHoverAlpha = dark_ ? 0.24f : 0.23f;
   const float headerActiveAlpha = 0.32f;
-  const float selectionAlpha = config.dark ? 0.30f : 0.22f;
+  const float selectionAlpha = dark_ ? 0.30f : 0.22f;
 
   auto &colors = style.Colors;
 
@@ -198,7 +206,7 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   colors[ImGuiCol_SliderGrab] = accent;
   colors[ImGuiCol_SliderGrabActive] = accentActive;
   colors[ImGuiCol_PlotLines] = accent;
-  colors[ImGuiCol_PlotLinesHovered] = config.dark ? accentHover : accentActive;
+  colors[ImGuiCol_PlotLinesHovered] = dark_ ? accentHover : accentActive;
 
   colors[ImGuiCol_SeparatorHovered] = accentHover;
   colors[ImGuiCol_SeparatorActive] = accentActive;
@@ -216,17 +224,17 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
       ImVec4(accent.x, accent.y, accent.z, headerActiveAlpha);
 
   colors[ImGuiCol_TabSelectedOverline] =
-      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.80f : 0.90f);
+      ImVec4(accent.x, accent.y, accent.z, dark_ ? 0.80f : 0.90f);
   colors[ImGuiCol_TabDimmedSelectedOverline] =
-      ImVec4(accent.x, accent.y, accent.z, config.dark ? 0.45f : 0.65f);
+      ImVec4(accent.x, accent.y, accent.z, dark_ ? 0.45f : 0.65f);
 
   colors[ImGuiCol_DockingPreview] = ImVec4(accent.x, accent.y, accent.z, 0.45f);
   colors[ImGuiCol_TextSelectedBg] =
       ImVec4(accent.x, accent.y, accent.z, selectionAlpha);
   colors[ImGuiCol_NavCursor] = accent;
 
-  const float rounding = config.rounding;
-  style.Alpha = config.alpha;
+  const float rounding = rounding_;
+  style.Alpha = alpha_;
   style.WindowRounding = rounding;
   style.ChildRounding = rounding;
   style.FrameRounding = rounding;
@@ -235,7 +243,7 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
   style.GrabRounding = rounding;
   style.TabRounding = rounding;
 
-  const bool compact = config.density == ThemeDensity::Compact;
+  const bool compact = density_ == ThemeDensity::Compact;
   style.WindowPadding = compact ? ImVec2(10.0f, 8.0f) : ImVec2(12.0f, 10.0f);
   style.FramePadding = compact ? ImVec2(6.0f, 3.0f) : ImVec2(8.0f, 6.0f);
   style.CellPadding = compact ? ImVec2(6.0f, 3.0f) : ImVec2(8.0f, 5.0f);
@@ -257,31 +265,25 @@ void Theme::apply(const ThemeDesc &config, float dpiScale) {
 
   style.WindowBorderSize = 0.0f;
   style.ChildBorderSize = 0.0f;
-  style.FrameBorderSize = config.controlBorders ? 1.0f : 0.0f;
+  style.FrameBorderSize = control_borders_ ? 1.0f : 0.0f;
   style.PopupBorderSize = 1.0f;
   style.TabBorderSize = 0.0f;
   style.SeparatorTextAlign = ImVec2(0.0f, 0.5f);
 
-  style.FontSizeBase = 15.0f * config.textScale;
-  style.FontScaleMain = config.scale;
+  style.FontSizeBase = 15.0f * text_scale_;
+  style.FontScaleMain = scale_;
   style.FontScaleDpi = dpiScale;
-  style.ScaleAllSizes(config.scale * dpiScale);
-}
+  style.ScaleAllSizes(scale_ * dpiScale);
 
-void Theme::applyForColorSpace(const ThemeDesc &config, float dpiScale,
-                               ThemeColorSpace targetColorSpace) {
-  apply(config, dpiScale);
-  // The original dark palette uses sRGB values. The light palette was
-  // tuned in linear RGB against an sRGB render target.
   const auto paletteColorSpace =
-      config.dark ? ThemeColorSpace::Srgb : ThemeColorSpace::Linear;
+      dark_ ? ThemeColorSpace::Srgb : ThemeColorSpace::Linear;
   if (paletteColorSpace == targetColorSpace) {
     return;
   }
 
   const auto convert =
       targetColorSpace == ThemeColorSpace::Linear ? srgbToLinear : linearToSrgb;
-  for (auto &color : ImGui::GetStyle().Colors) {
+  for (auto &color : colors) {
     color.x = convert(color.x);
     color.y = convert(color.y);
     color.z = convert(color.z);

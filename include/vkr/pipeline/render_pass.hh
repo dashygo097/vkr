@@ -332,11 +332,12 @@ struct RenderPassDesc {
     VkSubpassDependency before{};
     before.srcSubpass = VK_SUBPASS_EXTERNAL;
     before.dstSubpass = 0;
-    before.srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    before.srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                          VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     before.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    before.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    before.srcAccessMask =
+        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     before.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    desc.dependencies.push_back(before);
 
     VkSubpassDependency after{};
     after.srcSubpass = 0;
@@ -345,6 +346,18 @@ struct RenderPassDesc {
     after.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     after.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     after.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    if (desc.hasDepth()) {
+      const auto depthStages = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                               VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+      before.srcStageMask |= depthStages;
+      before.srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+      before.dstStageMask |= depthStages;
+      before.dstAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                              VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+      after.srcStageMask |= depthStages;
+      after.srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    }
+    desc.dependencies.push_back(before);
     desc.dependencies.push_back(after);
 
     return desc;
@@ -358,11 +371,15 @@ struct RenderPassDesc {
     VkSubpassDependency before{};
     before.srcSubpass = VK_SUBPASS_EXTERNAL;
     before.dstSubpass = 0;
-    before.srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    before.srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                          VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                          VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     before.dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
                           VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    before.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    before.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    before.srcAccessMask = VK_ACCESS_SHADER_READ_BIT |
+                           VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    before.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                           VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     desc.dependencies.push_back(before);
 
     VkSubpassDependency after{};
