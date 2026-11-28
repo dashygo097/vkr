@@ -1,12 +1,10 @@
 #include "vkr/exec/render/passes/present.hh"
 #include "vkr/exec/render/executor.hh"
-#include "vkr/exec/render/framebuffers.hh"
 #include "vkr/logger.hh"
 #include "vkr/pipeline/descriptors/layout.hh"
 #include "vkr/pipeline/descriptors/pool.hh"
 #include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/pipeline/targets/offscreen.hh"
 #include "vkr/pipeline/targets/swapchain.hh"
 
@@ -41,9 +39,8 @@ void main() {
 PresentPass::PresentPass(RenderExecutor &executor, const core::Device &device,
                          const core::Swapchain &swapchain, const Pass &source)
     : executor_(executor), device_(device), source_(source),
-      target_(device, swapchain), render_pass_(device),
-      framebuffers_(device, render_pass_), descriptor_layout_(device),
-      descriptor_pool_(device), pipeline_(device, render_pass_) {}
+      target_(device, swapchain), descriptor_layout_(device),
+      descriptor_pool_(device), pipeline_(device) {}
 
 auto PresentPass::dependencies() const
     -> std::vector<std::reference_wrapper<const Pass>> {
@@ -59,14 +56,7 @@ void PresentPass::create() {
                    source_.name());
   }
 
-  target_.update(pipe::SwapchainTargetDesc::colorOnly());
-
-  render_pass_.update(pipe::RenderPassDesc::makeSwapchain(target_.format()));
-
-  framebuffers_.update({.width = target_.width(),
-                        .height = target_.height(),
-                        .layers = 1,
-                        .attachments = target_.attachmentViews()});
+  target_.update({});
 
   pipe::DescriptorSetLayoutDesc layout;
   layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -78,11 +68,12 @@ void PresentPass::create() {
   for (uint32_t frame = 0; frame < frames; ++frame) {
     auto &set = descriptor_sets_.emplace_back(device_, descriptor_pool_,
                                               descriptor_layout_);
-    set.texture(0, source->get().target(frame), VK_IMAGE_ASPECT_COLOR_BIT);
+    set.texture(0, source->get().target(frame).color());
     set.create();
   }
 
   auto pipeline = pipe::GraphicsPipelineDesc::fullscreen("present");
+  pipeline.rendering(target_.format());
   pipeline.descriptorSetLayout(descriptor_layout_.layout())
       .vertexShader(
           res::ShaderModuleDesc::vertexGlslSource(vertexShader, "present.vert"))
@@ -96,9 +87,7 @@ void PresentPass::destroy() noexcept {
   descriptor_sets_.clear();
   descriptor_pool_.destroy();
   descriptor_layout_.destroy();
-  framebuffers_.destroy();
-  render_pass_.destroy();
-  target_.destory();
+  target_.destroy();
 }
 
 void PresentPass::record() {
@@ -107,14 +96,12 @@ void PresentPass::record() {
   }
 
   executor_.beginProfileScope(name());
-  executor_.beginPass(render_pass_, framebuffers_,
-                      {VkClearValue{.color = {{0.0f, 0.0f, 0.0f, 1.0f}}}},
-                      executor_.imageIndex());
-  executor_.setViewportAndScissor({target_.width(), target_.height()});
+  executor_.beginRendering(target_);
+  executor_.setViewportAndScissor(target_.extent());
   executor_.bindPipeline(pipeline_, descriptor_sets_.at(executor_.frameIndex()),
                          0);
   executor_.drawFullscreenTriangle();
-  executor_.endPass();
+  executor_.endRendering();
   executor_.endProfileScope();
 }
 

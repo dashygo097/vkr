@@ -51,11 +51,6 @@ private:
             mouseDown ? mousePosition.y : 0.0f};
   }
 
-  [[nodiscard]] static auto channelInput(uint32_t channel)
-      -> RenderPassInputDesc {
-    return RenderPassInputDesc::color(0, 1U + channel);
-  }
-
   [[nodiscard]] static auto hasChannel(const std::vector<uint32_t> &channels,
                                        uint32_t channel) -> bool {
     for (uint32_t existing : channels) {
@@ -113,15 +108,7 @@ private:
 
     desc.uniform(0, 0);
     for (uint32_t channel : fallback) {
-      desc.texture(0, channelInput(channel).binding);
-    }
-
-    if (historyChannel) {
-      desc.history(channelInput(*historyChannel));
-    }
-
-    for (uint32_t channel : sourceChannels) {
-      desc.input(channelInput(channel));
+      desc.texture(0, 1U + channel);
     }
 
     desc.pipeline = shadertoyPipeline(name, fragmentShader);
@@ -138,11 +125,7 @@ private:
 
     desc.uniform(0, 0);
     for (uint32_t channel : fallback) {
-      desc.texture(0, channelInput(channel).binding);
-    }
-
-    for (uint32_t channel : sourceChannels) {
-      desc.input(channelInput(channel));
+      desc.texture(0, 1U + channel);
     }
 
     desc.pipeline = shadertoyPipeline("shadertoy.image", "image.frag");
@@ -154,8 +137,7 @@ private:
                     const std::vector<uint32_t> &sourceChannels) {
     pass.uniform(0, 0, scene().uniformBuffer(kShaderToyUniformName));
     for (uint32_t channel : fallbackChannels(historyChannel, sourceChannels)) {
-      pass.texture(0, channelInput(channel).binding,
-                   scene().texture(kFallbackTextureName));
+      pass.texture(0, 1U + channel, scene().texture(kFallbackTextureName));
     }
   }
 
@@ -214,28 +196,42 @@ private:
   void buildGraph() override {
     shader_pipelines_.clear();
     auto &bufferA = graph().feedback(
-        "buffer.a", {},
-        feedbackDesc("shadertoy.buffer.a", "buffer_a.frag", 0, {}));
+        "buffer.a", feedbackDesc("shadertoy.buffer.a", "buffer_a.frag", 0, {}));
+    bufferA.history(0, 1);
 
-    auto &bufferB = graph().feedback(
-        "buffer.b", {bufferA},
-        feedbackDesc("shadertoy.buffer.b", "buffer_b.frag", 1, {0}));
+    auto &bufferB =
+        graph().feedback("buffer.b", feedbackDesc("shadertoy.buffer.b",
+                                                  "buffer_b.frag", 1, {0}));
+    bufferB.sample(bufferA, 0, 1);
+    bufferB.history(0, 2);
 
-    auto &bufferC = graph().feedback(
-        "buffer.c", {bufferA, bufferB},
-        feedbackDesc("shadertoy.buffer.c", "buffer_c.frag", 2, {0, 1}));
+    auto &bufferC =
+        graph().feedback("buffer.c", feedbackDesc("shadertoy.buffer.c",
+                                                  "buffer_c.frag", 2, {0, 1}));
+    bufferC.sample(bufferA, 0, 1);
+    bufferC.sample(bufferB, 0, 2);
+    bufferC.history(0, 3);
 
     auto &bufferD = graph().feedback(
-        "buffer.d", {bufferA, bufferB, bufferC},
+        "buffer.d",
         feedbackDesc("shadertoy.buffer.d", "buffer_d.frag", 3, {0, 1, 2}));
+    bufferD.sample(bufferA, 0, 1);
+    bufferD.sample(bufferB, 0, 2);
+    bufferD.sample(bufferC, 0, 3);
+    bufferD.history(0, 4);
 
-    auto &imagePass = graph().fullscreen(
-        "image", {bufferA, bufferB, bufferC, bufferD}, imageDesc({0, 1, 2, 3}));
+    auto &imagePass = graph().fullscreen("image", imageDesc({0, 1, 2, 3}));
+    imagePass.sample(bufferA, 0, 1);
+    imagePass.sample(bufferB, 0, 2);
+    imagePass.sample(bufferC, 0, 3);
+    imagePass.sample(bufferD, 0, 4);
+
     bindChannels(bufferA, 0, {});
     bindChannels(bufferB, 1, {0});
     bindChannels(bufferC, 2, {0, 1});
     bindChannels(bufferD, 3, {0, 1, 2});
     bindChannels(imagePass, std::nullopt, {0, 1, 2, 3});
+
     graph().present(imagePass);
     for (const auto &pass : graph().passes()) {
       const auto capability =

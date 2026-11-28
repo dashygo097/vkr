@@ -1,9 +1,7 @@
 #include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/logger.hh"
-#include "vkr/pipeline/attachments/color.hh"
-#include "vkr/pipeline/attachments/depth.hh"
+#include "vkr/pipeline/attachment.hh"
 #include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
 #include "vkr/resource/buffer.hh"
 #include "vkr/resource/textures/cubemap.hh"
 #include "vkr/resource/textures/texture2d.hh"
@@ -59,43 +57,14 @@ auto DescriptorSet::texture(uint32_t binding, const res::Cubemap &cubemap)
   return *this;
 }
 
-auto DescriptorSet::texture(uint32_t binding, const ColorAttachment &attachment)
+auto DescriptorSet::texture(uint32_t binding, const Attachment &attachment)
     -> DescriptorSet & {
   if ((attachment.desc().usage & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Color attachment binding requires SAMPLED usage");
+    VKR_PIPE_ERROR("Attachment needs sampled image usage");
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          attachment.descriptorInfo());
   return *this;
-}
-
-auto DescriptorSet::texture(uint32_t binding, const DepthAttachment &attachment)
-    -> DescriptorSet & {
-  if ((attachment.desc().usage & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Depth attachment binding requires SAMPLED usage");
-  }
-  assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-         attachment.descriptorInfo());
-  return *this;
-}
-
-auto DescriptorSet::texture(uint32_t binding, const OffscreenTarget &target,
-                            VkImageAspectFlagBits aspect) -> DescriptorSet & {
-  switch (aspect) {
-  case VK_IMAGE_ASPECT_COLOR_BIT:
-    if (!target.hasColor()) {
-      VKR_PIPE_ERROR("Texture binding {} requires a color attachment", binding);
-    }
-    return texture(binding, target.color());
-  case VK_IMAGE_ASPECT_DEPTH_BIT:
-    if (!target.hasDepth()) {
-      VKR_PIPE_ERROR("Texture binding {} requires a depth attachment", binding);
-    }
-    return texture(binding, *target.depth());
-  default:
-    VKR_PIPE_ERROR("Texture binding {} has an unsupported attachment aspect",
-                   binding);
-  }
 }
 
 auto DescriptorSet::uniform(uint32_t binding, const res::Buffer &buffer)

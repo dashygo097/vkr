@@ -1,6 +1,5 @@
 #pragma once
 
-#include "vkr/core/command/buffer.hh"
 #include "vkr/core/command/pool.hh"
 #include "vkr/core/device.hh"
 #include "vkr/logger.hh"
@@ -26,8 +25,7 @@ namespace vkr::scene {
 class Scene {
 public:
   explicit Scene(const core::Device &device,
-                 const core::CommandPool &commandPool,
-                 const std::vector<core::CommandBuffer> &commandBuffers);
+                 const core::CommandPool &commandPool, uint32_t framesInFlight);
   ~Scene();
 
   Scene(const Scene &) = delete;
@@ -45,8 +43,8 @@ public:
     validateNewResource(uniform_buffers_, name, "uniform buffer");
 
     std::vector<res::UniformBuffer> buffers;
-    buffers.reserve(command_buffers_.size());
-    for (size_t frame = 0; frame < command_buffers_.size(); ++frame) {
+    buffers.reserve(frames_in_flight_);
+    for (uint32_t frame = 0; frame < frames_in_flight_; ++frame) {
       buffers.emplace_back(device_, sizeof(UniformType));
       buffers.back().update(initial);
     }
@@ -253,9 +251,9 @@ private:
   // dependencies
   const core::Device &device_;
   const core::CommandPool &command_pool_;
-  const std::vector<core::CommandBuffer> &command_buffers_;
 
   // components
+  const uint32_t frames_in_flight_;
   Transform world_{};
   std::unordered_map<std::string, std::vector<res::UniformBuffer>>
       uniform_buffers_{};

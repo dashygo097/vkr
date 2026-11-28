@@ -58,49 +58,26 @@ auto RenderGraph::overlay(std::string name, Pass &source, OverlayPassDesc desc)
   return result;
 }
 
-auto RenderGraph::postProcess(std::string name, Pass &source,
-                              FullscreenPassDesc desc) -> FullscreenPass & {
-  return fullscreen(std::move(name), {source}, std::move(desc));
-}
-
-auto RenderGraph::fullscreen(std::string name,
-                             std::vector<std::reference_wrapper<Pass>> sources,
-                             FullscreenPassDesc desc) -> FullscreenPass & {
+auto RenderGraph::fullscreen(std::string name, FullscreenPassDesc desc)
+    -> FullscreenPass & {
   ensureBuilding();
-  for (const auto &source : sources) {
-    validateSource(source.get());
-  }
-  auto pass = std::make_unique<FullscreenPass>(executor_, device_, sources);
+  auto pass = std::make_unique<FullscreenPass>(executor_, device_);
   pass->name(std::move(name));
   pass->update(desc);
-
   auto &result = *pass;
   addPass(std::move(pass));
   return result;
 }
 
-auto RenderGraph::feedback(std::string name,
-                           std::vector<std::reference_wrapper<Pass>> sources,
-                           FeedbackFullscreenPassDesc desc)
+auto RenderGraph::feedback(std::string name, FeedbackFullscreenPassDesc desc)
     -> FeedbackFullscreenPass & {
   ensureBuilding();
-  for (const auto &source : sources) {
-    validateSource(source.get());
-  }
-  auto pass =
-      std::make_unique<FeedbackFullscreenPass>(executor_, device_, sources);
+  auto pass = std::make_unique<FeedbackFullscreenPass>(executor_, device_);
   pass->name(std::move(name));
   pass->update(desc);
-
   auto &result = *pass;
   addPass(std::move(pass));
   return result;
-}
-
-auto RenderGraph::composite(std::string name,
-                            std::vector<std::reference_wrapper<Pass>> sources,
-                            FullscreenPassDesc desc) -> FullscreenPass & {
-  return fullscreen(std::move(name), std::move(sources), std::move(desc));
 }
 
 void RenderGraph::present(Pass &source) {
@@ -127,7 +104,7 @@ void RenderGraph::present() {
   presenter_->get().present();
 }
 
-auto RenderGraph::presentationSource() -> Pass & {
+auto RenderGraph::presentationSource() const -> const Pass & {
   if (!presentation_source_) {
     VKR_EXEC_ERROR("Render graph has no presentation source");
   }

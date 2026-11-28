@@ -77,26 +77,22 @@ void RenderApplication::initVulkan() {
   profiler_ =
       std::make_unique<Profiler>(*device_, *command_pool_, ctx.profiler);
 
-  // command buffers
-  command_buffers_ = std::make_unique<std::vector<core::CommandBuffer>>(
-      command_pool_->allocate(ctx.framesInFlight));
+  // executor
+  executor_ = std::make_unique<RenderExecutor>(
+      *device_, *swapchain_, *command_pool_, ctx.framesInFlight);
+  executor_->setProfiler(*profiler_);
 
   // scene
   scene_ = std::make_unique<scene::Scene>(*device_, *command_pool_,
-                                          *command_buffers_);
+                                          executor_->framesInFlight());
 
   // user resources
   createResources();
 
-  // executor
-  executor_ = std::make_unique<RenderExecutor>(
-      *device_, *swapchain_, *command_pool_, *command_buffers_);
-  executor_->setProfiler(*profiler_);
-
   if (ctx.ui) {
     ui_ = std::make_unique<ui::UI>(*window_, *instance_, *device_, *scene_,
                                    *asset_system_, *camera_, *input_tracer_,
-                                   *timer_, *command_buffers_);
+                                   *timer_);
     ui_->update(*ctx.ui);
     if (saved && saved->ui) {
       ui_->restore(*saved->ui);
@@ -108,14 +104,13 @@ void RenderApplication::initVulkan() {
 void RenderApplication::createRenderGraph() {
   graph_ = std::make_unique<RenderGraph>(*executor_, *device_, *command_pool_);
   buildGraph();
-  auto &source = graph_->presentationSource();
   if (ui_) {
-    graph_
-        ->addPass<UiPass>(*executor_, *device_, *swapchain_, source, *graph_,
-                          *ui_)
+    graph_->addPass<UiPass>(*executor_, *device_, *swapchain_, *graph_, *ui_)
         .name("ui");
   } else {
-    graph_->addPass<PresentPass>(*executor_, *device_, *swapchain_, source)
+    graph_
+        ->addPass<PresentPass>(*executor_, *device_, *swapchain_,
+                               graph_->presentationSource())
         .name("present");
   }
 
@@ -198,11 +193,13 @@ void RenderApplication::recreateSwapchain() {
 
   graph_->destroy();
   graph_.reset();
+  const auto framesInFlight = executor_->framesInFlight();
+  executor_.reset();
 
   swapchain_->recreate();
 
-  executor_ = std::make_unique<RenderExecutor>(
-      *device_, *swapchain_, *command_pool_, *command_buffers_);
+  executor_ = std::make_unique<RenderExecutor>(*device_, *swapchain_,
+                                               *command_pool_, framesInFlight);
   executor_->setProfiler(*profiler_);
 
   createRenderGraph();

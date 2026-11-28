@@ -1,4 +1,5 @@
 #include "vkr/ui/ui.hh"
+#include "vkr/exec/render/graph.hh"
 #include "vkr/logger.hh"
 #include <algorithm>
 #include <array>
@@ -45,11 +46,9 @@ void checkVkResult(VkResult err) {
 UI::UI(const core::Window &window, const core::Instance &instance,
        const core::Device &device, scene::Scene &scene,
        const util::AssetSystem &assetSystem, scene::Camera &camera,
-       const util::InputTracer &input, util::Timer &timer,
-       const std::vector<core::CommandBuffer> &commandBuffers)
+       const util::InputTracer &input, util::Timer &timer)
     : window_(window), instance_(instance), device_(device), scene_(scene),
-      asset_system_(assetSystem), camera_(camera), input_(input), timer_(timer),
-      command_buffers_(commandBuffers) {}
+      asset_system_(assetSystem), camera_(camera), input_(input), timer_(timer) {}
 
 UI::~UI() { destroy(); }
 
@@ -60,7 +59,12 @@ void UI::update(const UiDesc &desc) {
   layout_mode_ = desc.layoutMode;
   theme_.update(desc.theme);
   viewport_flip_y_ = desc.viewportFlipY;
-  create();
+  theme_dirty_ = true;
+  if (created_) {
+    viewport_panel_->flipY(viewport_flip_y_);
+  } else {
+    create();
+  }
 }
 
 void UI::restore(const UiSnapshot &snapshot) {
@@ -83,9 +87,6 @@ auto UI::snapshot() const noexcept -> UiSnapshot {
 void UI::create() {
   if (!snapshot().isValid()) {
     VKR_UI_ERROR("Invalid UI state");
-  }
-  if (command_buffers_.empty()) {
-    VKR_UI_ERROR("UI requires initialized command buffers");
   }
   destroy();
 
@@ -118,8 +119,8 @@ void UI::create() {
       select(std::move(selection));
     };
 
-    inspector_panel_ = std::make_unique<InspectorPanel>(
-        device_, command_buffers_, scene_, selection_, onSelect);
+    inspector_panel_ =
+        std::make_unique<InspectorPanel>(device_, scene_, selection_, onSelect);
     graph_panel_ = std::make_unique<ExecGraphPanel>(selection_, onSelect);
     assets_panel_ = std::make_unique<AssetsPanel>(asset_system_);
     camera_panel_ = std::make_unique<CameraPanel>(
@@ -145,12 +146,17 @@ void UI::create() {
   }
 }
 
-void UI::attachPresentation(const pipe::RenderPass &renderPass,
-                            const pipe::DescriptorPool &descriptorPool,
-                            exec::Graph &graph, std::string_view outputName) {
-  if (!created_ || vulkan_initialized_) {
-    VKR_UI_ERROR("UI presentation requires a detached UI session");
+void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
+  if (!created_ || colorFormat == VK_FORMAT_UNDEFINED || framesInFlight == 0) {
+    VKR_UI_ERROR(
+        "UI renderer requires an initialized session, a color format, and at "
+        "least one frame slot");
   }
+  if (color_format_ == colorFormat && frames_in_flight_ == framesInFlight) {
+    return;
+  }
+
+  shutdownRenderer();
   ImGui::SetCurrentContext(context_.get());
   try {
 #ifdef VKR_WINDOW_BACKEND_SDL3
@@ -175,76 +181,65 @@ void UI::attachPresentation(const pipe::RenderPass &renderPass,
     platform_initialized_ = true;
 #endif
 
-    const auto &attachments = renderPass.desc().colors;
-    const auto format =
-        attachments.empty()
-            ? vk::Format::eUndefined
-            : static_cast<vk::Format>(attachments.front().format);
+    const auto format = static_cast<vk::Format>(colorFormat);
     theme_color_space_ =
         std::string_view(vk::componentNumericFormat(format, 0)) == "SRGB"
             ? ThemeColorSpace::Linear
             : ThemeColorSpace::Srgb;
     ImGui_ImplVulkan_PipelineInfo pipelineInfo{};
     pipelineInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-    pipelineInfo.RenderPass = renderPass.renderPass();
+    auto &rendering = pipelineInfo.PipelineRenderingCreateInfo;
+    rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachmentFormats = &colorFormat;
 
     ImGui_ImplVulkan_InitInfo initInfo{};
+    initInfo.ApiVersion = device_.apiVersion();
+    initInfo.UseDynamicRendering = true;
     initInfo.Instance = instance_.instance();
     initInfo.PhysicalDevice = device_.physicalDevice();
     initInfo.Device = device_.device();
     initInfo.QueueFamily = device_.graphicsFamily();
     initInfo.Queue = device_.graphicsQueue();
     initInfo.PipelineCache = VK_NULL_HANDLE;
-    initInfo.DescriptorPool = descriptorPool.pool();
+    initInfo.DescriptorPoolSize =
+        IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
     initInfo.Allocator = nullptr;
     initInfo.MinImageCount = 2;
-    initInfo.ImageCount =
-        std::max(2U, static_cast<uint32_t>(command_buffers_.size()));
+    initInfo.ImageCount = std::max(2U, framesInFlight);
     initInfo.CheckVkResultFn = checkVkResult;
     initInfo.PipelineInfoMain = pipelineInfo;
 
     if (!ImGui_ImplVulkan_Init(&initInfo)) {
       VKR_UI_ERROR("Failed to initialize the ImGui Vulkan backend");
     }
-    vulkan_initialized_ = true;
-
+    color_format_ = colorFormat;
+    frames_in_flight_ = framesInFlight;
     theme_dirty_ = true;
-    output_name_ = outputName;
-    graph_panel_->attachGraph(graph);
-    shader_editor_->attachGraph(graph);
-    inspector_panel_->attachPresentation(renderPass, graph);
+    inspector_panel_->createPreview(colorFormat, framesInFlight);
   } catch (...) {
-    detachPresentation();
+    shutdownRenderer();
     throw;
   }
 }
 
-void UI::detachPresentation() noexcept {
+void UI::shutdownRenderer() noexcept {
   if (!context_) {
     return;
   }
   ImGui::SetCurrentContext(context_.get());
-  if (vulkan_initialized_) {
+  if (color_format_ != VK_FORMAT_UNDEFINED) {
     device_.waitIdle();
     if (frame_started_) {
       ImGui::EndFrame();
     }
+    inspector_panel_->destroyPreview();
+    // Renderer shutdown also clears the platform handles used for input.
+    ImGui_ImplVulkan_Shutdown();
+    color_format_ = VK_FORMAT_UNDEFINED;
+    frames_in_flight_ = 0;
   }
   frame_started_ = false;
-  if (inspector_panel_) {
-    inspector_panel_->detachPresentation();
-  }
-  if (shader_editor_) {
-    shader_editor_->detachGraph();
-  }
-  if (graph_panel_) {
-    graph_panel_->detachGraph();
-  }
-  if (vulkan_initialized_) {
-    // Renderer shutdown also clears the platform handles used for input routing.
-    ImGui_ImplVulkan_Shutdown();
-    vulkan_initialized_ = false;
-  }
   if (platform_initialized_) {
 #ifdef VKR_WINDOW_BACKEND_SDL3
     platform_events_.reset();
@@ -254,11 +249,36 @@ void UI::detachPresentation() noexcept {
 #endif
     platform_initialized_ = false;
   }
+}
+
+void UI::bindGraph(exec::RenderGraph &graph) {
+  try {
+    output_name_ = graph.presentationSource().name();
+    graph_panel_->attachGraph(graph);
+    shader_editor_->attachGraph(graph);
+    inspector_panel_->bindGraph(graph);
+  } catch (...) {
+    unbindGraph();
+    throw;
+  }
+}
+
+void UI::unbindGraph() noexcept {
+  if (inspector_panel_) {
+    inspector_panel_->unbindGraph();
+  }
+  if (shader_editor_) {
+    shader_editor_->detachGraph();
+  }
+  if (graph_panel_) {
+    graph_panel_->detachGraph();
+  }
   output_name_.clear();
 }
 
 void UI::destroy() noexcept {
-  detachPresentation();
+  unbindGraph();
+  shutdownRenderer();
   dock_components_.clear();
   inspector_panel_.reset();
   shader_editor_.reset();
@@ -286,19 +306,19 @@ void UI::destroy() noexcept {
   theme_dirty_ = true;
 }
 
-void UI::prepare(uint32_t frameIndex) {
-  if (!vulkan_initialized_ || frameIndex >= command_buffers_.size()) {
+void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer) {
+  if (frameIndex >= frames_in_flight_) {
     VKR_UI_ERROR("UI prepared with invalid state or frame index {}",
                  frameIndex);
   }
   ImGui::SetCurrentContext(context_.get());
   fps_panel_->sampleFrame();
   shader_editor_->update();
-  inspector_panel_->prepare(frameIndex);
+  inspector_panel_->prepare(frameIndex, commandBuffer);
 }
 
 void UI::beginFrame() {
-  if (!vulkan_initialized_) {
+  if (color_format_ == VK_FORMAT_UNDEFINED) {
     VKR_UI_ERROR("UI frame started without a presentation target");
   }
   ImGui::SetCurrentContext(context_.get());

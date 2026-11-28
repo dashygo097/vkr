@@ -7,16 +7,21 @@
 #include "vkr/core/sync/fence.hh"
 #include "vkr/core/sync/semaphore.hh"
 #include "vkr/exec/profiler.hh"
-#include "vkr/exec/render/framebuffers.hh"
 #include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/scene/geometry/index_buffer.hh"
 #include "vkr/scene/geometry/vertex_buffer.hh"
 #include <functional>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+namespace vkr::pipe {
+class Attachment;
+class OffscreenTarget;
+class SwapchainTarget;
+} // namespace vkr::pipe
 
 namespace vkr::res {
 class Buffer;
@@ -30,7 +35,7 @@ public:
   explicit RenderExecutor(const core::Device &device,
                           const core::Swapchain &swapchain,
                           const core::CommandPool &commandPool,
-                          std::vector<core::CommandBuffer> &commandBuffers);
+                          uint32_t framesInFlight);
   ~RenderExecutor();
 
   RenderExecutor(const RenderExecutor &) = delete;
@@ -73,12 +78,21 @@ public:
 
   [[nodiscard]] auto framesInFlight() const noexcept -> uint32_t;
 
-  void beginPass(const pipe::RenderPass &renderPass,
-                 const Framebuffers &framebuffers,
-                 const std::vector<VkClearValue> &clearValues,
-                 uint32_t framebufferIndex = 0,
-                 VkSubpassContents contents = VK_SUBPASS_CONTENTS_INLINE);
-  void endPass();
+  void beginRendering(const VkRenderingInfo &info);
+  void beginRendering(const pipe::OffscreenTarget &target,
+                      VkClearColorValue color = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                      VkClearDepthStencilValue depthStencil = {1.0f, 0},
+                      VkAttachmentLoadOp loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+                      VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT |
+                                                   VK_IMAGE_ASPECT_DEPTH_BIT |
+                                                   VK_IMAGE_ASPECT_STENCIL_BIT);
+  void beginRendering(const pipe::SwapchainTarget &target,
+                      VkClearColorValue color = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                      VkClearDepthStencilValue depthStencil = {1.0f, 0});
+  void endRendering();
+
+  void transitionImage(VkImage image, VkImageSubresourceRange range,
+                       VkImageLayout oldLayout, VkImageLayout newLayout);
 
   void barrier(VkPipelineStageFlags sourceStage, VkAccessFlags sourceAccess,
                VkPipelineStageFlags destinationStage,
@@ -112,7 +126,6 @@ private:
   const core::Device &device_;
   const core::Swapchain &swapchain_;
   const core::CommandPool &command_pool_;
-  std::vector<core::CommandBuffer> &command_buffers_;
   std::optional<std::reference_wrapper<Profiler>> profiler_{};
 
   // components
@@ -122,6 +135,7 @@ private:
   std::vector<
       std::vector<std::shared_ptr<const pipe::GraphicsPipeline::Version>>>
       pipelines_{};
+  std::vector<core::CommandBuffer> command_buffers_;
   std::vector<bool> pending_frames_{};
 
   // state
@@ -133,13 +147,27 @@ private:
   bool frame_submitted_{false};
   bool frame_presented_{false};
   bool swapchain_out_of_date_{false};
-  bool render_pass_active_{false};
+  bool rendering_active_{false};
+  std::vector<VkImageMemoryBarrier> rendering_end_barriers_{};
   bool presentation_pending_{false};
 
   // helpers
   void ensureFrameActive(std::string_view op) const;
   void ensureFrameInactive(std::string_view op) const;
   void ensureRecording(std::string_view op) const;
+
+  [[nodiscard]] auto imageAccess(VkImageLayout layout) const noexcept
+      -> std::pair<VkPipelineStageFlags, VkAccessFlags>;
+  void transitionImage(VkImageMemoryBarrier barrier,
+                       VkImageLayout previousLayout);
+  void beginTargetRendering(
+      VkExtent2D extent, VkImage colorImage, VkImageLayout colorOutputLayout,
+      const VkRenderingAttachmentInfo &color,
+      const std::optional<std::reference_wrapper<const pipe::Attachment>>
+          &depth,
+      VkClearDepthStencilValue depthClear,
+      VkImageAspectFlags aspects = VK_IMAGE_ASPECT_DEPTH_BIT |
+                                   VK_IMAGE_ASPECT_STENCIL_BIT);
 
   auto acquireNextImage(uint32_t &imageIndex) -> bool;
   void submitCommandBuffer();

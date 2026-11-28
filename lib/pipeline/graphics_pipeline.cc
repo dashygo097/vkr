@@ -1,14 +1,35 @@
 #include "vkr/pipeline/graphics_pipeline.hh"
 #include "vkr/logger.hh"
-#include "vkr/pipeline/render_pass.hh"
+#include "vkr/pipeline/targets/offscreen.hh"
 #include <algorithm>
 #include <vulkan/vulkan_format_traits.hpp>
 
 namespace vkr::pipe {
 
-GraphicsPipeline::GraphicsPipeline(const core::Device &device,
-                                   const RenderPass &renderPass)
-    : device_(device), render_pass_(renderPass) {}
+auto GraphicsPipelineDesc::rendering(const OffscreenTargetDesc &target)
+    -> GraphicsPipelineDesc & {
+  return rendering(target.color ? target.color->format : VK_FORMAT_UNDEFINED,
+                   target.depthStencil ? target.depthStencil->format
+                                       : VK_FORMAT_UNDEFINED);
+}
+
+auto GraphicsPipelineDesc::rendering(VkFormat colorFormat,
+                                     VkFormat depthStencilFormat)
+    -> GraphicsPipelineDesc & {
+  colorFormats.clear();
+  if (colorFormat != VK_FORMAT_UNDEFINED) {
+    colorFormats.push_back(colorFormat);
+  }
+  const auto format = static_cast<vk::Format>(depthStencilFormat);
+  depthFormat =
+      vk::hasDepthComponent(format) ? depthStencilFormat : VK_FORMAT_UNDEFINED;
+  stencilFormat = vk::hasStencilComponent(format) ? depthStencilFormat
+                                                  : VK_FORMAT_UNDEFINED;
+  return *this;
+}
+
+GraphicsPipeline::GraphicsPipeline(const core::Device &device)
+    : device_(device) {}
 
 GraphicsPipeline::~GraphicsPipeline() { destroy(); }
 
@@ -93,8 +114,20 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
     }
   }
 
-  if (render_pass_.renderPass() == VK_NULL_HANDLE) {
-    VKR_PIPE_ERROR("Graphics pipeline '{}' requires a valid render pass",
+  if (nextDesc.colorFormats.size() > limits.maxColorAttachments ||
+      nextDesc.colorFormats.size() != nextDesc.colorBlend.attachments.size()) {
+    VKR_PIPE_ERROR("Graphics pipeline '{}' has incompatible color formats and "
+                   "blend attachments",
+                   nextDesc.name);
+  }
+  if (((nextDesc.depthStencil.depthTestEnable ||
+        nextDesc.depthStencil.depthWriteEnable ||
+        nextDesc.depthStencil.depthBoundsTestEnable) &&
+       nextDesc.depthFormat == VK_FORMAT_UNDEFINED) ||
+      (nextDesc.depthStencil.stencilTestEnable &&
+       nextDesc.stencilFormat == VK_FORMAT_UNDEFINED)) {
+    VKR_PIPE_ERROR("Graphics pipeline '{}' enables depth or stencil without a "
+                   "corresponding format",
                    nextDesc.name);
   }
 
@@ -163,8 +196,18 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
                    desc.name);
   }
 
+  VkPipelineRenderingCreateInfo rendering{};
+  rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+  rendering.viewMask = nextDesc.viewMask;
+  rendering.colorAttachmentCount =
+      static_cast<uint32_t>(nextDesc.colorFormats.size());
+  rendering.pColorAttachmentFormats = nextDesc.colorFormats.data();
+  rendering.depthAttachmentFormat = nextDesc.depthFormat;
+  rendering.stencilAttachmentFormat = nextDesc.stencilFormat;
+
   VkGraphicsPipelineCreateInfo pipelineInfo{};
   pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+  pipelineInfo.pNext = &rendering;
   pipelineInfo.flags = nextDesc.flags;
   pipelineInfo.stageCount = static_cast<uint32_t>(shaderStages.size());
   pipelineInfo.pStages = shaderStages.data();
@@ -179,8 +222,6 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   pipelineInfo.pColorBlendState = &colorBlend;
   pipelineInfo.pDynamicState = &dynamicState;
   pipelineInfo.layout = next->layout_;
-  pipelineInfo.renderPass = render_pass_.renderPass();
-  pipelineInfo.subpass = nextDesc.subpass;
   pipelineInfo.basePipelineHandle = nextDesc.basePipeline;
   pipelineInfo.basePipelineIndex = nextDesc.basePipelineIndex;
 

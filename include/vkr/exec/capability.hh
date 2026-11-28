@@ -31,8 +31,6 @@ class RenderTargetCapability {
 public:
   virtual ~RenderTargetCapability() = default;
 
-  [[nodiscard]] virtual auto target(uint32_t frameIndex)
-      -> pipe::OffscreenTarget & = 0;
   [[nodiscard]] virtual auto target(uint32_t frameIndex) const
       -> const pipe::OffscreenTarget & = 0;
 };

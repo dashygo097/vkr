@@ -108,15 +108,16 @@ private:
     auto compositeDesc = FullscreenPassDesc::postProcess(
         "skybox-cornell-composite", swapchain().extent2D(),
         VK_FORMAT_R8G8B8A8_UNORM);
-    compositeDesc.input(0, 0).input(0, 1);
     compositeDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/composite/composite.vert")))
         .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
             resolve("shaders/composite/composite.frag")));
 
-    auto &compositePass = graph().composite(
-        "composite", {skyboxPass, cornellPass}, std::move(compositeDesc));
+    auto &compositePass =
+        graph().fullscreen("composite", std::move(compositeDesc));
+    compositePass.sample(skyboxPass, 0, 0);
+    compositePass.sample(cornellPass, 0, 1);
     graph().present(compositePass);
   }
 

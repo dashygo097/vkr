@@ -1,12 +1,8 @@
 #pragma once
 
-#include "vkr/core/command/buffer.hh"
 #include "vkr/core/device.hh"
 #include "vkr/core/instance.hh"
 #include "vkr/core/window.hh"
-#include "vkr/exec/graph.hh"
-#include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/scene/camera.hh"
 #include "vkr/scene/scene.hh"
 #include "vkr/ui/components/assets_panel.hh"
@@ -25,11 +21,17 @@
 #include "vkr/util/asset.hh"
 #include "vkr/util/input_tracer.hh"
 #include "vkr/util/timer.hh"
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
+
+namespace vkr::exec {
+class RenderApplication;
+class RenderGraph;
+class UiPass;
+} // namespace vkr::exec
 
 namespace vkr::ui {
 
@@ -67,25 +69,13 @@ public:
   explicit UI(const core::Window &window, const core::Instance &instance,
               const core::Device &device, scene::Scene &scene,
               const util::AssetSystem &assetSystem, scene::Camera &camera,
-              const util::InputTracer &input, util::Timer &timer,
-              const std::vector<core::CommandBuffer> &commandBuffers);
+              const util::InputTracer &input, util::Timer &timer);
   ~UI();
 
   UI(const UI &) = delete;
   auto operator=(const UI &) -> UI & = delete;
 
-  void create();
-  void destroy() noexcept;
   void update(const UiDesc &desc);
-  void attachPresentation(const pipe::RenderPass &renderPass,
-                          const pipe::DescriptorPool &descriptorPool,
-                          exec::Graph &graph, std::string_view outputName);
-  void detachPresentation() noexcept;
-  void beginFrame();
-  void trackCamera();
-  void prepare(uint32_t frameIndex);
-  void render(VkCommandBuffer commandBuffer, VkDescriptorSet viewportTexture);
-
   [[nodiscard]] auto valid() const noexcept -> bool { return created_; }
 
   void restore(const UiSnapshot &snapshot);
@@ -129,6 +119,20 @@ public:
   }
 
 private:
+  friend class exec::RenderApplication;
+  friend class exec::UiPass;
+
+  void create();
+  void destroy() noexcept;
+  void configureRenderer(VkFormat colorFormat, uint32_t framesInFlight);
+  void shutdownRenderer() noexcept;
+  void bindGraph(exec::RenderGraph &graph);
+  void unbindGraph() noexcept;
+  void beginFrame();
+  void trackCamera();
+  void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer);
+  void render(VkCommandBuffer commandBuffer, VkDescriptorSet viewportTexture);
+
   // dependencies
   const core::Window &window_;
   const core::Instance &instance_;
@@ -138,7 +142,6 @@ private:
   scene::Camera &camera_;
   const util::InputTracer &input_;
   util::Timer &timer_;
-  const std::vector<core::CommandBuffer> &command_buffers_;
 
   // components
   std::unique_ptr<ImGuiContext, decltype(&ImGui::DestroyContext)> context_{
@@ -155,6 +158,7 @@ private:
   std::unique_ptr<LoggingPanel> logging_panel_;
 
   // state
+  uint32_t frames_in_flight_{0};
   LayoutMode layout_mode_{LayoutMode::Standard};
   Theme theme_{};
   ThemeColorSpace theme_color_space_{ThemeColorSpace::Srgb};
@@ -166,7 +170,7 @@ private:
   bool viewport_hovered_{false};
   bool viewport_focus_requested_{false};
   bool platform_initialized_{false};
-  bool vulkan_initialized_{false};
+  VkFormat color_format_{VK_FORMAT_UNDEFINED};
   bool created_{false};
   bool frame_started_{false};
   std::string output_name_{};

@@ -3,15 +3,9 @@
 #include "vkr/core/command/pool.hh"
 #include "vkr/core/device.hh"
 #include "vkr/exec/capability.hh"
-#include "vkr/exec/pass.hh"
-#include "vkr/exec/render/executor.hh"
-#include "vkr/exec/render/framebuffers.hh"
-#include "vkr/exec/render/passes/input.hh"
+#include "vkr/exec/render/passes/graphics.hh"
 #include "vkr/pipeline/descriptors/layout.hh"
-#include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/pipeline/targets/offscreen.hh"
 #include <functional>
 #include <memory>
@@ -20,17 +14,13 @@
 #include <utility>
 #include <vector>
 
-namespace vkr::res {
-class UniformBuffer;
-} // namespace vkr::res
-
 namespace vkr::exec {
 
 struct FullscreenPassDesc {
   pipe::OffscreenTargetDesc target{};
   std::vector<pipe::DescriptorSetLayoutDesc> descriptorLayouts{};
-  std::vector<VkClearValue> clearValues{};
-  std::vector<RenderPassInputDesc> inputs{};
+  VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
+  VkClearDepthStencilValue depthClear{1.0f, 0};
   pipe::GraphicsPipelineDesc pipeline{};
 
   auto layout(uint32_t setIndex) -> pipe::DescriptorSetLayoutDesc & {
@@ -54,40 +44,21 @@ struct FullscreenPassDesc {
     return *this;
   }
 
-  auto input(uint32_t setIndex, uint32_t binding,
-             VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FullscreenPassDesc & {
-    inputs.push_back(RenderPassInputDesc::color(setIndex, binding, stageFlags));
-    return *this;
-  }
-
-  auto inputDepth(uint32_t setIndex, uint32_t binding,
-                  VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FullscreenPassDesc & {
-    inputs.push_back(RenderPassInputDesc::depth(setIndex, binding, stageFlags));
-    return *this;
-  }
-
-  auto input(RenderPassInputDesc desc) -> FullscreenPassDesc & {
-    inputs.push_back(desc);
-    return *this;
-  }
-
   auto clearColor(float r, float g, float b, float a) -> FullscreenPassDesc & {
-    clearValues.push_back(VkClearValue{.color = {{r, g, b, a}}});
+    colorClear = {{r, g, b, a}};
     return *this;
   }
 
   auto clearDepth(float depthValue = 1.0f, uint32_t stencil = 0)
       -> FullscreenPassDesc & {
-    clearValues.push_back(VkClearValue{.depthStencil = {depthValue, stencil}});
+    depthClear = {depthValue, stencil};
     return *this;
   }
 
   [[nodiscard]] static auto offscreen(uint32_t width, uint32_t height,
                                       VkFormat format) -> FullscreenPassDesc {
     FullscreenPassDesc desc{};
-    desc.target = pipe::OffscreenTargetDesc::colorOnly(width, height, format);
+    desc.target = pipe::OffscreenTargetDesc::colorOnly({width, height}, format);
     desc.pipeline = pipe::GraphicsPipelineDesc::fullscreen("fullscreen");
     return desc;
   }
@@ -103,7 +74,7 @@ struct FullscreenPassDesc {
       -> FullscreenPassDesc {
     FullscreenPassDesc desc{};
     desc.target =
-        pipe::OffscreenTargetDesc::sampledColorOnly(width, height, format);
+        pipe::OffscreenTargetDesc::sampledColorOnly({width, height}, format);
     desc.pipeline = pipe::GraphicsPipelineDesc::fullscreen("fullscreen");
     return desc;
   }
@@ -120,7 +91,7 @@ struct FullscreenPassDesc {
                                         VkFormat format) -> FullscreenPassDesc {
     FullscreenPassDesc desc{};
     desc.target =
-        pipe::OffscreenTargetDesc::sampledColorOnly(width, height, format);
+        pipe::OffscreenTargetDesc::sampledColorOnly({width, height}, format);
     desc.pipeline =
         pipe::GraphicsPipelineDesc::fullscreen(std::move(pipelineName));
     desc.clearColor(0.0F, 0.0F, 0.0F, 1.0F);
@@ -135,13 +106,9 @@ struct FullscreenPassDesc {
   }
 };
 
-class FullscreenPass : public Pass,
-                       public GraphicsPipelineCapability,
-                       public RenderTargetCapability {
+class FullscreenPass : public GraphicsPass, public RenderTargetCapability {
 public:
-  explicit FullscreenPass(
-      RenderExecutor &executor, const core::Device &device,
-      std::vector<std::reference_wrapper<Pass>> sources = {});
+  explicit FullscreenPass(RenderExecutor &executor, const core::Device &device);
   ~FullscreenPass() override;
 
   FullscreenPass(const FullscreenPass &) = delete;
@@ -152,93 +119,18 @@ public:
   void update(const FullscreenPassDesc &desc);
   void record() override;
 
-  auto uniform(uint32_t setIndex, uint32_t binding, const res::Buffer &buffer)
-      -> FullscreenPass &;
-  auto uniform(uint32_t setIndex, uint32_t binding,
-               const res::BufferSlice &slice) -> FullscreenPass &;
-  auto uniform(uint32_t setIndex, uint32_t binding,
-               const std::vector<res::UniformBuffer> &buffers)
-      -> FullscreenPass &;
-
-  auto texture(uint32_t setIndex, uint32_t binding, const res::Texture &texture,
-               const res::Sampler &sampler) -> FullscreenPass &;
-  auto storage(uint32_t setIndex, uint32_t binding, const res::Texture &texture)
-      -> FullscreenPass &;
-
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const res::Texture2D &texture) -> FullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding, const res::Cubemap &cubemap)
-      -> FullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::ColorAttachment &attachment) -> FullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::DepthAttachment &attachment) -> FullscreenPass &;
-
-  auto storage(uint32_t setIndex, uint32_t binding, const res::Buffer &buffer)
-      -> FullscreenPass &;
-  auto storage(uint32_t setIndex, uint32_t binding,
-               const res::BufferSlice &slice) -> FullscreenPass &;
-
-  auto addSource(Pass &source) -> FullscreenPass &;
-  auto setSources(std::vector<std::reference_wrapper<Pass>> sources)
-      -> FullscreenPass &;
-
-  [[nodiscard]] auto dependencies() const
-      -> std::vector<std::reference_wrapper<const Pass>> override;
-
-  [[nodiscard]] auto target() -> pipe::OffscreenTarget &;
-  [[nodiscard]] auto target() const -> const pipe::OffscreenTarget &;
-  [[nodiscard]] auto target(uint32_t) -> pipe::OffscreenTarget & override {
-    return target();
-  }
-  [[nodiscard]] auto target(uint32_t) const
-      -> const pipe::OffscreenTarget & override {
-    return target();
-  }
-
-  [[nodiscard]] auto editablePipeline() noexcept -> std::optional<
-      std::reference_wrapper<pipe::GraphicsPipeline>> override {
-    if (!pipeline_) {
-      return std::nullopt;
-    }
-
-    return *pipeline_;
-  }
-
-  [[nodiscard]] auto editablePipeline() const noexcept -> std::optional<
-      std::reference_wrapper<const pipe::GraphicsPipeline>> override {
-    if (!pipeline_) {
-      return std::nullopt;
-    }
-
-    return *pipeline_;
-  }
+  [[nodiscard]] auto target(uint32_t frameIndex) const
+      -> const pipe::OffscreenTarget & override;
 
 private:
   // dependencies
-  RenderExecutor &executor_;
-  const core::Device &device_;
 
   // components
   FullscreenPassDesc desc_{};
-  std::vector<std::reference_wrapper<Pass>> sources_{};
   std::unique_ptr<pipe::OffscreenTarget> target_{};
-  std::unique_ptr<pipe::RenderPass> render_pass_{};
-  std::unique_ptr<Framebuffers> framebuffers_{};
-  pipe::DescriptorPool descriptor_pool_;
-  std::vector<std::unique_ptr<pipe::DescriptorSetLayout>> descriptor_layouts_{};
-  std::vector<std::vector<pipe::DescriptorSet>> descriptor_sets_{};
-  std::unique_ptr<pipe::GraphicsPipeline> pipeline_{};
 
   // helpers
-  void createTarget();
-  void createRenderPass();
-  void createFramebuffers();
   void validate(const FullscreenPassDesc &desc) const;
-  void createDescriptors();
-  void createPipeline();
-
-  [[nodiscard]] auto resolvedInputs() const -> std::vector<RenderPassInputDesc>;
 };
 
 } // namespace vkr::exec

@@ -61,7 +61,6 @@ private:
 
     auto postDesc = FullscreenPassDesc::postProcess(
         "postprocess", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
-    postDesc.input(1, 0);
     postDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/postprocess/postprocess.vert")))
@@ -69,7 +68,8 @@ private:
             resolve("shaders/postprocess/postprocess.frag")));
 
     auto &postProcessPass =
-        graph().postProcess("postprocess", rasterPass, std::move(postDesc));
+        graph().fullscreen("postprocess", std::move(postDesc));
+    postProcessPass.sample(rasterPass, 1, 0);
     graph().present(postProcessPass);
   }
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "vkr/core/command/buffer.hh"
 #include "vkr/core/command/pool.hh"
 #include "vkr/core/device.hh"
 #include "vkr/core/instance.hh"
@@ -26,7 +25,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <vector>
 
 namespace vkr::exec {
 
@@ -209,23 +207,6 @@ protected:
     return *command_pool_;
   }
 
-  [[nodiscard]] auto commandBuffers() -> std::vector<core::CommandBuffer> & {
-    if (command_buffers_->empty()) {
-      VKR_EXEC_ERROR("RenderApplication::commandBuffers() requested before "
-                     "initialization");
-    }
-    return *command_buffers_;
-  }
-
-  [[nodiscard]] auto commandBuffers() const
-      -> const std::vector<core::CommandBuffer> & {
-    if (command_buffers_->empty()) {
-      VKR_EXEC_ERROR("RenderApplication::commandBuffers() requested before "
-                     "initialization");
-    }
-    return *command_buffers_;
-  }
-
   [[nodiscard]] auto scene() -> scene::Scene & {
     if (!scene_) {
       VKR_EXEC_ERROR(
@@ -376,7 +357,6 @@ private:
   std::unique_ptr<core::Device> device_{};
   std::unique_ptr<core::Swapchain> swapchain_{};
   std::unique_ptr<core::CommandPool> command_pool_{};
-  std::unique_ptr<std::vector<core::CommandBuffer>> command_buffers_{};
   std::unique_ptr<scene::Scene> scene_{};
   std::unique_ptr<util::InputTracer> input_tracer_{};
   std::unique_ptr<Profiler> profiler_{};

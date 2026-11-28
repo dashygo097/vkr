@@ -2,12 +2,10 @@
 
 #include "vkr/exec/capability.hh"
 #include "vkr/exec/pass.hh"
-#include "vkr/exec/render/framebuffers.hh"
 #include "vkr/pipeline/descriptors/layout.hh"
 #include "vkr/pipeline/descriptors/pool.hh"
 #include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/pipeline/targets/swapchain.hh"
 
 namespace vkr::exec {
@@ -34,8 +32,6 @@ private:
 
   // components
   pipe::SwapchainTarget target_;
-  pipe::RenderPass render_pass_;
-  Framebuffers framebuffers_;
   pipe::DescriptorSetLayout descriptor_layout_;
   pipe::DescriptorPool descriptor_pool_;
   std::vector<pipe::DescriptorSet> descriptor_sets_{};

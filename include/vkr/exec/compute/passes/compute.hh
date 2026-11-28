@@ -194,9 +194,7 @@ public:
   auto texture(uint32_t setIndex, uint32_t binding, const res::Cubemap &cubemap)
       -> ComputePass &;
   auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::ColorAttachment &attachment) -> ComputePass &;
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::DepthAttachment &attachment) -> ComputePass &;
+               const pipe::Attachment &attachment) -> ComputePass &;
 
 private:
   // dependencies

@@ -22,7 +22,6 @@ class FullscreenPass;
 class OverlayPass;
 class PresentCapability;
 class RasterPass;
-class RenderApplication;
 class RenderExecutor;
 
 class RenderGraph final : public Graph {
@@ -37,24 +36,16 @@ public:
   auto raster(std::string name, RasterPassDesc desc) -> RasterPass &;
   auto overlay(std::string name, Pass &source, OverlayPassDesc desc)
       -> OverlayPass &;
-  auto postProcess(std::string name, Pass &source, FullscreenPassDesc desc)
+  auto fullscreen(std::string name, FullscreenPassDesc desc)
       -> FullscreenPass &;
-  auto fullscreen(std::string name,
-                  std::vector<std::reference_wrapper<Pass>> sources,
-                  FullscreenPassDesc desc) -> FullscreenPass &;
-  auto feedback(std::string name,
-                std::vector<std::reference_wrapper<Pass>> sources,
-                FeedbackFullscreenPassDesc desc) -> FeedbackFullscreenPass &;
-  auto composite(std::string name,
-                 std::vector<std::reference_wrapper<Pass>> sources,
-                 FullscreenPassDesc desc) -> FullscreenPass &;
+  auto feedback(std::string name, FeedbackFullscreenPassDesc desc)
+      -> FeedbackFullscreenPass &;
 
   void present(Pass &source);
   void present();
+  [[nodiscard]] auto presentationSource() const -> const Pass &;
 
 private:
-  friend class RenderApplication;
-
   // dependencies
   RenderExecutor &executor_;
   const core::Device &device_;
@@ -64,7 +55,6 @@ private:
   std::optional<std::reference_wrapper<Pass>> presentation_source_{};
   std::optional<std::reference_wrapper<PresentCapability>> presenter_{};
 
-  [[nodiscard]] auto presentationSource() -> Pass &;
   void validateSource(const Pass &source) const;
   void validate() const override;
 };

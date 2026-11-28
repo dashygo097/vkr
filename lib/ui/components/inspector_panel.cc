@@ -13,34 +13,37 @@
 
 namespace vkr::ui {
 
-InspectorPanel::InspectorPanel(
-    const core::Device &device,
-    const std::vector<core::CommandBuffer> &commandBuffers,
-    const scene::Scene &scene, const Selection &selection,
-    std::function<void(Selection)> onSelect)
-    : UiComponent("Inspector"), device_(device),
-      command_buffers_(commandBuffers), scene_(scene), selection_(selection),
-      on_select_(std::move(onSelect)) {}
+InspectorPanel::InspectorPanel(const core::Device &device,
+                               const scene::Scene &scene,
+                               const Selection &selection,
+                               std::function<void(Selection)> onSelect)
+    : UiComponent("Inspector"), device_(device), scene_(scene),
+      selection_(selection), on_select_(std::move(onSelect)) {}
 
 InspectorPanel::~InspectorPanel() = default;
 
-void InspectorPanel::attachPresentation(const pipe::RenderPass &renderPass,
-                                        const exec::Graph &graph) {
+void InspectorPanel::createPreview(VkFormat colorFormat,
+                                   uint32_t framesInFlight) {
   texture_preview_ = std::make_unique<TexturePreview>(
-      device_, renderPass, command_buffers_, scene_, selection_);
+      device_, colorFormat, framesInFlight, scene_, selection_);
+}
+
+void InspectorPanel::destroyPreview() noexcept { texture_preview_.reset(); }
+
+void InspectorPanel::bindGraph(const exec::Graph &graph) {
   inspected_pass_.reset();
   graph_ = graph;
 }
 
-void InspectorPanel::detachPresentation() noexcept {
+void InspectorPanel::unbindGraph() noexcept {
   inspected_pass_.reset();
   graph_.reset();
-  texture_preview_.reset();
 }
 
-void InspectorPanel::prepare(uint32_t frameIndex) {
+void InspectorPanel::prepare(uint32_t frameIndex,
+                             VkCommandBuffer commandBuffer) {
   if (texture_preview_) {
-    texture_preview_->prepare(frameIndex);
+    texture_preview_->prepare(frameIndex, commandBuffer);
   }
 }
 
@@ -93,7 +96,7 @@ void InspectorPanel::render() {
   ImGui::PushID(static_cast<int>(selection_.type));
   ImGui::PushID(selection_.name.c_str());
   if (selection_.type == SelectionType::Pass) {
-    renderPass();
+    renderSelectedPass();
   } else {
     inspected_pass_.reset();
     renderResource();
@@ -241,7 +244,7 @@ void InspectorPanel::renderResource() {
   }
 }
 
-void InspectorPanel::renderPass() {
+void InspectorPanel::renderSelectedPass() {
   if (!inspected_pass_ ||
       inspected_pass_->pass.get().name() != selection_.name) {
     const auto pass = graph_->get().getPass<exec::Pass>(selection_.name);
@@ -274,21 +277,25 @@ void InspectorPanel::renderPass() {
     ImGui::EndTable();
   }
 
-  if (entry.target) {
-    const auto &target = entry.target->get().target(0);
-    const auto &desc = target.desc();
+  const auto target =
+      entry.target ? std::optional{std::cref(entry.target->get().target(0))}
+                   : std::nullopt;
+  if (target) {
+    const auto &attachments = target->get();
+    const auto extent = attachments.extent();
     ImGui::SeparatorText("Render target");
     if (beginPropertyTable("##target_summary")) {
-      propertyRow("Extent", std::to_string(target.width()) + " x " +
-                                std::to_string(target.height()));
-      propertyRow("Color format", target.hasColor()
+      propertyRow("Extent", std::to_string(extent.width) + " x " +
+                                std::to_string(extent.height));
+      propertyRow("Color format", attachments.hasColor()
                                       ? vk::to_string(static_cast<vk::Format>(
-                                            desc.color.format))
+                                            attachments.color().desc().format))
                                       : "None");
-      propertyRow("Depth format",
-                  desc.depth ? vk::to_string(
-                                   static_cast<vk::Format>(desc.depth->format))
-                             : "None");
+      propertyRow("Depth/stencil format",
+                  attachments.hasDepthStencil()
+                      ? vk::to_string(static_cast<vk::Format>(
+                            attachments.depthStencil().desc().format))
+                      : "None");
       ImGui::EndTable();
     }
     panelText("Attachment configuration, frame 0", ImGuiCol_TextDisabled);
@@ -314,21 +321,20 @@ void InspectorPanel::renderPass() {
       propertyRow("Presentation", entry.presents ? "Yes" : "No");
       ImGui::EndTable();
     }
-    if (entry.target) {
-      const auto &target = entry.target->get().target(0);
-      const auto &desc = target.desc();
+    if (target) {
+      const auto &attachments = target->get();
       ImGui::SeparatorText("Attachments");
       if (beginPropertyTable("##target_advanced")) {
-        if (target.hasColor()) {
-          const bool sampled =
-              (desc.color.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
+        if (attachments.hasColor()) {
+          const bool sampled = (attachments.color().desc().usage &
+                                VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
           propertyRow("Color sampled", sampled ? "Yes" : "No");
         }
-        if (desc.depth) {
+        if (attachments.hasDepthStencil()) {
           const bool retained =
-              desc.depth->storeOp == VK_ATTACHMENT_STORE_OP_STORE ||
-              (desc.depth->usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
-          propertyRow("Depth retained", retained ? "Yes" : "No");
+              attachments.depthStencil().desc().outputStoreOp() ==
+              VK_ATTACHMENT_STORE_OP_STORE;
+          propertyRow("Depth/stencil retained", retained ? "Yes" : "No");
         }
         ImGui::EndTable();
       }

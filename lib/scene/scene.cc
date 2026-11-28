@@ -3,11 +3,11 @@
 namespace vkr::scene {
 
 Scene::Scene(const core::Device &device, const core::CommandPool &commandPool,
-             const std::vector<core::CommandBuffer> &commandBuffers)
+             uint32_t framesInFlight)
     : device_(device), command_pool_(commandPool),
-      command_buffers_(commandBuffers) {
-  if (command_buffers_.empty()) {
-    VKR_RES_ERROR("Scene requires initialized command buffers");
+      frames_in_flight_(framesInFlight) {
+  if (frames_in_flight_ == 0) {
+    VKR_RES_ERROR("Scene requires at least one frame slot");
   }
 }
 

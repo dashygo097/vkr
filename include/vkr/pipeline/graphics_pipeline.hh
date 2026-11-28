@@ -13,7 +13,7 @@
 
 namespace vkr::pipe {
 
-class RenderPass;
+struct OffscreenTargetDesc;
 
 struct GraphicsShaderStageDesc {
   VkShaderStageFlagBits stage{VK_SHADER_STAGE_VERTEX_BIT};
@@ -992,9 +992,17 @@ struct GraphicsPipelineDesc {
   GraphicsDepthStencilDesc depthStencil{};
   GraphicsColorBlendDesc colorBlend{};
   GraphicsDynamicStateDesc dynamicState{};
-  uint32_t subpass{0};
+  std::vector<VkFormat> colorFormats{};
+  VkFormat depthFormat{VK_FORMAT_UNDEFINED};
+  VkFormat stencilFormat{VK_FORMAT_UNDEFINED};
+  uint32_t viewMask{0};
   VkPipeline basePipeline{VK_NULL_HANDLE};
   int32_t basePipelineIndex{-1};
+
+  auto rendering(const OffscreenTargetDesc &target) -> GraphicsPipelineDesc &;
+  auto rendering(VkFormat colorFormat,
+                 VkFormat depthStencilFormat = VK_FORMAT_UNDEFINED)
+      -> GraphicsPipelineDesc &;
 
   auto setName(std::string pipelineName) -> GraphicsPipelineDesc & {
     name = std::move(pipelineName);
@@ -1390,11 +1398,6 @@ struct GraphicsPipelineDesc {
     return *this;
   }
 
-  auto pipelineSubpass(uint32_t index) noexcept -> GraphicsPipelineDesc & {
-    subpass = index;
-    return *this;
-  }
-
   auto base(VkPipeline pipelineHandle, int32_t pipelineIndex = -1) noexcept
       -> GraphicsPipelineDesc & {
     basePipeline = pipelineHandle;
@@ -1507,7 +1510,7 @@ public:
     VkPipelineLayout layout_{VK_NULL_HANDLE};
   };
 
-  GraphicsPipeline(const core::Device &device, const RenderPass &renderPass);
+  explicit GraphicsPipeline(const core::Device &device);
   ~GraphicsPipeline();
 
   GraphicsPipeline(const GraphicsPipeline &) = delete;
@@ -1552,7 +1555,6 @@ public:
 private:
   // dependencies
   const core::Device &device_;
-  const RenderPass &render_pass_;
 
   // components
   GraphicsPipelineDesc desc_{};

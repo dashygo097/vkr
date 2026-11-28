@@ -3,90 +3,69 @@
 
 namespace vkr::pipe {
 
-SwapchainTarget::SwapchainTarget(const core::Device &device,
-                                 const core::Swapchain &swapchain)
-    : device_(device), swapchain_(swapchain) {}
-
-SwapchainTarget::~SwapchainTarget() { destory(); }
-
-void SwapchainTarget::create() {
-  destory();
-
+void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
   const auto &images = swapchain_.images();
   if (images.empty()) {
-    VKR_RES_ERROR("SwapchainTarget has no swapchain images");
+    VKR_RES_ERROR("SwapchainTarget requires a created swapchain");
   }
 
-  color_image_views_.reserve(images.size());
-  for (auto image : images) {
-    auto imageView = std::make_unique<res::ImageView>(device_);
-    imageView->update(res::ImageViewDesc::color2D(image, swapchain_.format()));
-    color_image_views_.push_back(std::move(imageView));
+  std::vector<std::unique_ptr<res::ImageView>> views;
+  views.reserve(images.size());
+  for (const auto image : images) {
+    auto view = std::make_unique<res::ImageView>(device_);
+    view->update(res::ImageViewDesc::color2D(image, format()));
+    views.push_back(std::move(view));
   }
 
-  if (desc_.depth) {
-    DepthAttachmentDesc depthDesc = *desc_.depth;
-    depthDesc.width = swapchain_.width();
-    depthDesc.height = swapchain_.height();
-
-    if (depthDesc.format == VK_FORMAT_UNDEFINED) {
-      VKR_RES_ERROR("SwapchainTarget depth attachment has undefined format");
+  std::unique_ptr<Attachment> depthStencil;
+  if (desc.depthStencil) {
+    auto attachment = *desc.depthStencil;
+    attachment.extent = extent();
+    if ((attachment.usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0) {
+      VKR_RES_ERROR(
+          "SwapchainTarget requires a depth/stencil format and usage");
     }
-
-    depth_ = std::make_unique<DepthAttachment>(device_);
-    depth_->update(depthDesc);
+    depthStencil = std::make_unique<Attachment>(device_);
+    depthStencil->update(attachment);
   }
-
-  VKR_RES_INFO("SwapchainTarget created: extent={}x{}, images={}, depth={}",
-               swapchain_.width(), swapchain_.height(), imageCount(),
-               depth_ ? "yes" : "no");
-}
-
-void SwapchainTarget::destory() {
-  depth_.reset();
-  color_image_views_.clear();
-}
-
-void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
   desc_ = desc;
-  create();
+  views_ = std::move(views);
+  depth_stencil_ = std::move(depthStencil);
+  view_swapchain_ = swapchain_.swapchain();
 }
 
-auto SwapchainTarget::imageViews() const -> std::vector<VkImageView> {
-  std::vector<VkImageView> views{};
-  views.reserve(color_image_views_.size());
-
-  for (const auto &imageView : color_image_views_) {
-    views.push_back(imageView->imageView());
-  }
-
-  return views;
+void SwapchainTarget::destroy() noexcept {
+  depth_stencil_.reset();
+  views_.clear();
+  view_swapchain_ = VK_NULL_HANDLE;
 }
 
-auto SwapchainTarget::attachmentViews(size_t imageIndex) const
-    -> std::vector<VkImageView> {
-  std::vector<VkImageView> views{};
-  views.reserve(depth_ ? 2 : 1);
-
-  views.push_back(imageView(imageIndex));
-
-  if (depth_) {
-    views.push_back(depth_->imageView());
+auto SwapchainTarget::imageView(size_t index) const -> VkImageView {
+  if (view_swapchain_ == VK_NULL_HANDLE ||
+      view_swapchain_ != swapchain_.swapchain()) {
+    VKR_RES_ERROR(
+        "SwapchainTarget views must be created for the current swapchain");
   }
-
-  return views;
+  return views_.at(index)->imageView();
 }
 
-auto SwapchainTarget::attachmentViews() const
-    -> std::vector<std::vector<VkImageView>> {
-  std::vector<std::vector<VkImageView>> views{};
-  views.reserve(imageCount());
+auto SwapchainTarget::colorInfo(size_t index, VkClearColorValue clear) const
+    -> VkRenderingAttachmentInfo {
+  VkRenderingAttachmentInfo info{};
+  info.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+  info.imageView = imageView(index);
+  info.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  info.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+  info.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  info.clearValue.color = clear;
+  return info;
+}
 
-  for (size_t i = 0; i < imageCount(); ++i) {
-    views.push_back(attachmentViews(i));
+auto SwapchainTarget::depthStencil() const -> const Attachment & {
+  if (!depth_stencil_) {
+    VKR_RES_ERROR("SwapchainTarget has no depth/stencil attachment");
   }
-
-  return views;
+  return *depth_stencil_;
 }
 
 } // namespace vkr::pipe

@@ -1,24 +1,18 @@
 #pragma once
 
-#include "vkr/exec/capability.hh"
-#include "vkr/exec/render/passes/fullscreen.hh"
+#include "vkr/exec/render/passes/graphics.hh"
 #include "vkr/pipeline/targets/frame_history.hh"
 #include <optional>
 #include <string>
 #include <utility>
 
-namespace vkr::res {
-class UniformBuffer;
-} // namespace vkr::res
-
 namespace vkr::exec {
 
 struct FeedbackFullscreenPassDesc {
-  pipe::FrameHistoryTargetDesc target{};
+  pipe::OffscreenTargetDesc target{};
   std::vector<pipe::DescriptorSetLayoutDesc> descriptorLayouts{};
-  std::vector<VkClearValue> clearValues{};
-  std::optional<RenderPassInputDesc> historyInput{};
-  std::vector<RenderPassInputDesc> inputs{};
+  VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
+  VkClearDepthStencilValue depthClear{1.0f, 0};
   pipe::GraphicsPipelineDesc pipeline{};
 
   auto layout(uint32_t setIndex) -> pipe::DescriptorSetLayoutDesc & {
@@ -42,54 +36,15 @@ struct FeedbackFullscreenPassDesc {
     return *this;
   }
 
-  auto history(uint32_t setIndex, uint32_t binding,
-               VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FeedbackFullscreenPassDesc & {
-    historyInput = RenderPassInputDesc::color(setIndex, binding, stageFlags);
-    return *this;
-  }
-
-  auto
-  historyDepth(uint32_t setIndex, uint32_t binding,
-               VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FeedbackFullscreenPassDesc & {
-    historyInput = RenderPassInputDesc::depth(setIndex, binding, stageFlags);
-    return *this;
-  }
-
-  auto history(RenderPassInputDesc desc) -> FeedbackFullscreenPassDesc & {
-    historyInput = desc;
-    return *this;
-  }
-
-  auto input(uint32_t setIndex, uint32_t binding,
-             VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FeedbackFullscreenPassDesc & {
-    inputs.push_back(RenderPassInputDesc::color(setIndex, binding, stageFlags));
-    return *this;
-  }
-
-  auto inputDepth(uint32_t setIndex, uint32_t binding,
-                  VkShaderStageFlags stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT)
-      -> FeedbackFullscreenPassDesc & {
-    inputs.push_back(RenderPassInputDesc::depth(setIndex, binding, stageFlags));
-    return *this;
-  }
-
-  auto input(RenderPassInputDesc desc) -> FeedbackFullscreenPassDesc & {
-    inputs.push_back(desc);
-    return *this;
-  }
-
   auto clearColor(float r, float g, float b, float a)
       -> FeedbackFullscreenPassDesc & {
-    clearValues.push_back(VkClearValue{.color = {{r, g, b, a}}});
+    colorClear = {{r, g, b, a}};
     return *this;
   }
 
   auto clearDepth(float depthValue = 1.0f, uint32_t stencil = 0)
       -> FeedbackFullscreenPassDesc & {
-    clearValues.push_back(VkClearValue{.depthStencil = {depthValue, stencil}});
+    depthClear = {depthValue, stencil};
     return *this;
   }
 
@@ -97,8 +52,8 @@ struct FeedbackFullscreenPassDesc {
                                      uint32_t height, VkFormat format)
       -> FeedbackFullscreenPassDesc {
     FeedbackFullscreenPassDesc desc{};
-    desc.target.target =
-        pipe::OffscreenTargetDesc::sampledColorOnly(width, height, format);
+    desc.target =
+        pipe::OffscreenTargetDesc::sampledColorOnly({width, height}, format);
     desc.pipeline =
         pipe::GraphicsPipelineDesc::fullscreen(std::move(pipelineName));
     desc.clearColor(0.0F, 0.0F, 0.0F, 1.0F);
@@ -113,13 +68,11 @@ struct FeedbackFullscreenPassDesc {
   }
 };
 
-class FeedbackFullscreenPass final : public Pass,
-                                     public GraphicsPipelineCapability,
+class FeedbackFullscreenPass final : public GraphicsPass,
                                      public RenderTargetCapability {
 public:
-  explicit FeedbackFullscreenPass(
-      RenderExecutor &executor, const core::Device &device,
-      std::vector<std::reference_wrapper<Pass>> sources = {});
+  explicit FeedbackFullscreenPass(RenderExecutor &executor,
+                                  const core::Device &device);
   ~FeedbackFullscreenPass() override;
 
   FeedbackFullscreenPass(const FeedbackFullscreenPass &) = delete;
@@ -131,99 +84,30 @@ public:
   void update(const FeedbackFullscreenPassDesc &desc);
   void record() override;
 
-  auto uniform(uint32_t setIndex, uint32_t binding, const res::Buffer &buffer)
-      -> FeedbackFullscreenPass &;
-  auto uniform(uint32_t setIndex, uint32_t binding,
-               const res::BufferSlice &slice) -> FeedbackFullscreenPass &;
-  auto uniform(uint32_t setIndex, uint32_t binding,
-               const std::vector<res::UniformBuffer> &buffers)
-      -> FeedbackFullscreenPass &;
+  // Declares a sampled descriptor binding for this pass's previous output.
+  void history(uint32_t set, uint32_t binding,
+               VkImageAspectFlagBits aspect = VK_IMAGE_ASPECT_COLOR_BIT,
+               VkShaderStageFlags stages = VK_SHADER_STAGE_FRAGMENT_BIT);
 
-  auto texture(uint32_t setIndex, uint32_t binding, const res::Texture &texture,
-               const res::Sampler &sampler) -> FeedbackFullscreenPass &;
-  auto storage(uint32_t setIndex, uint32_t binding, const res::Texture &texture)
-      -> FeedbackFullscreenPass &;
-
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const res::Texture2D &texture) -> FeedbackFullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding, const res::Cubemap &cubemap)
-      -> FeedbackFullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::ColorAttachment &attachment)
-      -> FeedbackFullscreenPass &;
-  auto texture(uint32_t setIndex, uint32_t binding,
-               const pipe::DepthAttachment &attachment)
-      -> FeedbackFullscreenPass &;
-
-  auto storage(uint32_t setIndex, uint32_t binding, const res::Buffer &buffer)
-      -> FeedbackFullscreenPass &;
-  auto storage(uint32_t setIndex, uint32_t binding,
-               const res::BufferSlice &slice) -> FeedbackFullscreenPass &;
-
-  auto addSource(Pass &source) -> FeedbackFullscreenPass &;
-  auto setSources(std::vector<std::reference_wrapper<Pass>> sources)
-      -> FeedbackFullscreenPass &;
-
-  [[nodiscard]] auto dependencies() const
-      -> std::vector<std::reference_wrapper<const Pass>> override;
-
-  [[nodiscard]] auto target() -> pipe::OffscreenTarget &;
   [[nodiscard]] auto target() const -> const pipe::OffscreenTarget &;
-  [[nodiscard]] auto target(uint32_t frameIndex)
-      -> pipe::OffscreenTarget & override;
   [[nodiscard]] auto target(uint32_t frameIndex) const
       -> const pipe::OffscreenTarget & override;
 
-  [[nodiscard]] auto historyTarget() -> pipe::OffscreenTarget &;
   [[nodiscard]] auto historyTarget() const -> const pipe::OffscreenTarget &;
-  [[nodiscard]] auto historyTarget(uint32_t frameIndex)
-      -> pipe::OffscreenTarget &;
   [[nodiscard]] auto historyTarget(uint32_t frameIndex) const
-      -> const pipe::OffscreenTarget &;
-
-  [[nodiscard]] auto editablePipeline() noexcept -> std::optional<
-      std::reference_wrapper<pipe::GraphicsPipeline>> override {
-    if (!pipeline_) {
-      return std::nullopt;
-    }
-
-    return *pipeline_;
-  }
-
-  [[nodiscard]] auto editablePipeline() const noexcept -> std::optional<
-      std::reference_wrapper<const pipe::GraphicsPipeline>> override {
-    if (!pipeline_) {
-      return std::nullopt;
-    }
-
-    return *pipeline_;
-  }
+      -> const pipe::OffscreenTarget & override;
 
 private:
   // dependencies
-  RenderExecutor &executor_;
-  const core::Device &device_;
 
   // components
   FeedbackFullscreenPassDesc desc_{};
-  std::vector<std::reference_wrapper<Pass>> sources_{};
   std::unique_ptr<pipe::FrameHistoryTarget> target_{};
-  std::unique_ptr<pipe::RenderPass> render_pass_{};
-  std::vector<std::unique_ptr<Framebuffers>> framebuffers_{};
-  pipe::DescriptorPool descriptor_pool_;
-  std::vector<std::unique_ptr<pipe::DescriptorSetLayout>> descriptor_layouts_{};
-  std::vector<std::vector<pipe::DescriptorSet>> descriptor_sets_{};
-  std::unique_ptr<pipe::GraphicsPipeline> pipeline_{};
+  bool history_initialized_{false};
 
   // helpers
-  void createTarget();
-  void createRenderPass();
-  void createFramebuffers();
   void validate(const FeedbackFullscreenPassDesc &desc) const;
-  void createDescriptors();
-  void createPipeline();
-
-  [[nodiscard]] auto resolvedInputs() const -> std::vector<RenderPassInputDesc>;
+  void copyHistory();
 };
 
 } // namespace vkr::exec

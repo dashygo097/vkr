@@ -71,9 +71,6 @@ auto main(int, char **) -> int {
   CommandPool commandPool{device};
   commandPool.update(commandPoolDesc);
 
-  // command buffers
-  auto commands = commandPool.allocate(MAX_FRAMES_IN_FLIGHT);
-
   // cube geometry
   VertexBuffer<CubeVertex> vertices{device, commandPool};
   vertices.update({
@@ -97,24 +94,14 @@ auto main(int, char **) -> int {
       3, 7, 6, 3, 6, 2, // top
   });
 
-  // swapchain attachments / render pass / framebuffers
+  // swapchain attachments
+  constexpr auto depthFormat = VK_FORMAT_D32_SFLOAT;
   SwapchainTarget target{device, swapchain};
-  target.update(SwapchainTargetDesc::colorDepth(
-      swapchain.width(), swapchain.height(), VK_FORMAT_D32_SFLOAT));
-
-  RenderPass renderPass{device};
-  renderPass.update(
-      RenderPassDesc::makeSwapchain(swapchain.format(), VK_FORMAT_D32_SFLOAT));
-
-  Framebuffers framebuffers{device, renderPass};
-  FramebuffersDesc framebufferDesc{};
-  framebufferDesc.extent(swapchain.width(), swapchain.height())
-      .attachmentViews(target.attachmentViews());
-  framebuffers.update(framebufferDesc);
+  target.update(SwapchainTargetDesc::colorDepth(depthFormat));
 
   std::vector<UniformBuffer> uniforms;
-  uniforms.reserve(commands.size());
-  for (size_t frame = 0; frame < commands.size(); ++frame) {
+  uniforms.reserve(MAX_FRAMES_IN_FLIGHT);
+  for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
     uniforms.emplace_back(device, sizeof(UniformObject));
   }
 
@@ -125,10 +112,10 @@ auto main(int, char **) -> int {
   layout.update(layoutDesc);
 
   DescriptorPool pool{device};
-  pool.update(DescriptorPoolDesc::sets(layoutDesc, commands.size()));
+  pool.update(DescriptorPoolDesc::sets(layoutDesc, MAX_FRAMES_IN_FLIGHT));
 
-  auto descriptorSets = pool.allocate(layout, commands.size());
-  for (uint32_t frame = 0; frame < commands.size(); ++frame) {
+  auto descriptorSets = pool.allocate(layout, MAX_FRAMES_IN_FLIGHT);
+  for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
     descriptorSets[frame].uniform(0, uniforms[frame]).update();
   }
 
@@ -145,15 +132,12 @@ auto main(int, char **) -> int {
       .fragmentShader(ShaderModuleDesc::fragmentGlslFile(shaders / "cube.frag"))
       .noCull();
 
-  GraphicsPipeline pipeline{device, renderPass};
+  pipelineDesc.rendering(target.format(), target.depthStencil().desc().format);
+  GraphicsPipeline pipeline{device};
   pipeline.update(pipelineDesc);
 
   // render executor
-  std::vector<VkClearValue> clearValues(2);
-  clearValues[0].color = {{0.025f, 0.025f, 0.04f, 1.0f}};
-  clearValues[1].depthStencil = {1.0f, 0};
-
-  RenderExecutor executor{device, swapchain, commandPool, commands};
+  RenderExecutor executor{device, swapchain, commandPool, MAX_FRAMES_IN_FLIGHT};
 
   // input tracer / timer / camera
   InputTracer inputTracer{window.nativeWindow()};
@@ -195,13 +179,12 @@ auto main(int, char **) -> int {
     ubo.proj = camera.proj();
     uniforms[frame].update(ubo);
 
-    executor.beginPass(renderPass, framebuffers, clearValues,
-                       executor.imageIndex());
-    executor.setViewportAndScissor(swapchain.extent2D());
+    executor.beginRendering(target);
+    executor.setViewportAndScissor(target.extent());
     executor.bindPipeline(pipeline, descriptorSets[frame], 0);
     executor.bindVertexBuffer(0, vertices);
     executor.drawIndexed(indices);
-    executor.endPass();
+    executor.endRendering();
 
     executor.submitFrame();
     executor.presentFrame();

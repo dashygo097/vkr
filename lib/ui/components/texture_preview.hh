@@ -1,16 +1,15 @@
 #pragma once
 
-#include "vkr/core/command/buffer.hh"
 #include "vkr/pipeline/descriptors/pool.hh"
 #include "vkr/pipeline/descriptors/set.hh"
 #include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/resource/buffers/uniform_buffer.hh"
 #include "vkr/resource/image_view.hh"
 #include "vkr/resource/sampler.hh"
 #include "vkr/scene/scene.hh"
 #include "vkr/ui/selection.hh"
 #include <array>
+#include <cstdint>
 #include <imgui.h>
 #include <memory>
 #include <optional>
@@ -22,16 +21,16 @@ namespace vkr::ui {
 // Inspector implementation. Does not own the inspected images.
 class TexturePreview final {
 public:
-  TexturePreview(const core::Device &device, const pipe::RenderPass &renderPass,
-                 const std::vector<core::CommandBuffer> &commandBuffers,
+  TexturePreview(const core::Device &device, VkFormat colorFormat,
+                 uint32_t framesInFlight,
                  const scene::Scene &scene, const Selection &selection);
   ~TexturePreview();
 
   TexturePreview(const TexturePreview &) = delete;
   auto operator=(const TexturePreview &) -> TexturePreview & = delete;
 
-  // Called after the frame fence has completed, outside a render pass.
-  void prepare(uint32_t frameIndex);
+  // Called after the frame slot's fence has completed, outside rendering.
+  void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer);
   void render();
 
 private:
@@ -81,8 +80,7 @@ private:
   };
 
   const core::Device &device_;
-  const pipe::RenderPass &render_pass_;
-  const std::vector<core::CommandBuffer> &command_buffers_;
+  const VkFormat color_format_;
   const scene::Scene &scene_;
   const Selection &selection_;
 

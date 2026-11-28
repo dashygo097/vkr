@@ -1,92 +1,56 @@
 #include "vkr/pipeline/targets/frame_history.hh"
 #include "vkr/logger.hh"
+#include <algorithm>
 
 namespace vkr::pipe {
 
-FrameHistoryTarget::FrameHistoryTarget(const core::Device &device)
-    : device_(device) {}
-
-void FrameHistoryTarget::create() {
-  if (desc_.frameCount == 0) {
-    VKR_RES_ERROR("FrameHistoryTargetDesc frameCount must be greater than "
-                  "zero");
-  }
-
-  ensureTargets();
-
-  for (auto &target : targets_) {
-    target->update(desc_.target);
-  }
-}
-
-void FrameHistoryTarget::destroy() { targets_.clear(); }
-
 void FrameHistoryTarget::update(const FrameHistoryTargetDesc &desc) {
-  desc_ = desc;
-  create();
-}
-
-auto FrameHistoryTarget::read() -> OffscreenTarget & { return readForFrame(0); }
-
-auto FrameHistoryTarget::read() const -> const OffscreenTarget & {
-  return readForFrame(0);
-}
-
-auto FrameHistoryTarget::write() -> OffscreenTarget & {
-  return writeForFrame(0);
-}
-
-auto FrameHistoryTarget::write() const -> const OffscreenTarget & {
-  return writeForFrame(0);
-}
-
-auto FrameHistoryTarget::readForFrame(uint32_t frameIndex)
-    -> OffscreenTarget & {
-  return target(readIndexForFrame(frameIndex));
-}
-
-auto FrameHistoryTarget::readForFrame(uint32_t frameIndex) const
-    -> const OffscreenTarget & {
-  return target(readIndexForFrame(frameIndex));
-}
-
-auto FrameHistoryTarget::writeForFrame(uint32_t frameIndex)
-    -> OffscreenTarget & {
-  return target(writeIndexForFrame(frameIndex));
-}
-
-auto FrameHistoryTarget::writeForFrame(uint32_t frameIndex) const
-    -> const OffscreenTarget & {
-  return target(writeIndexForFrame(frameIndex));
-}
-
-auto FrameHistoryTarget::target(uint32_t index) -> OffscreenTarget & {
-  if (index >= targets_.size() || !targets_[index]) {
-    VKR_RES_ERROR("FrameHistoryTarget index {} out of range or not created",
-                  index);
+  if (desc.frameCount == 0 || !desc.target.isValid()) {
+    VKR_RES_ERROR("FrameHistoryTarget requires a valid target and at least one "
+                  "frame slot");
   }
 
-  return *targets_[index];
-}
-
-auto FrameHistoryTarget::target(uint32_t index) const
-    -> const OffscreenTarget & {
-  if (index >= targets_.size() || !targets_[index]) {
-    VKR_RES_ERROR("FrameHistoryTarget index {} out of range or not created",
-                  index);
-  }
-
-  return *targets_[index];
-}
-
-void FrameHistoryTarget::ensureTargets() {
-  targets_.resize(targetCountForFrames());
-
-  for (auto &target : targets_) {
-    if (!target) {
-      target = std::make_unique<OffscreenTarget>(device_);
+  auto targetDesc = desc.target;
+  if (desc.frameCount == 1) {
+    constexpr auto transfer =
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (targetDesc.color) {
+      targetDesc.color->usage |= transfer;
+    }
+    if (targetDesc.depthStencil && targetDesc.depthStencil->outputStoreOp() ==
+                                       VK_ATTACHMENT_STORE_OP_STORE) {
+      targetDesc.depthStencil->usage |= transfer;
     }
   }
+
+  const auto count = std::max(2U, desc.frameCount);
+  std::vector<std::unique_ptr<OffscreenTarget>> targets;
+  targets.reserve(count);
+  for (uint32_t index = 0; index < count; ++index) {
+    auto target = std::make_unique<OffscreenTarget>(device_);
+    target->update(targetDesc);
+    targets.push_back(std::move(target));
+  }
+  desc_ = desc;
+  targets_ = std::move(targets);
+}
+
+void FrameHistoryTarget::destroy() noexcept { targets_.clear(); }
+
+auto FrameHistoryTarget::current(uint32_t frameSlot) const
+    -> const OffscreenTarget & {
+  if (frameSlot >= desc_.frameCount || targets_.empty()) {
+    VKR_RES_ERROR("FrameHistoryTarget frame slot {} is unavailable", frameSlot);
+  }
+  return *targets_[frameSlot];
+}
+
+auto FrameHistoryTarget::previous(uint32_t frameSlot) const
+    -> const OffscreenTarget & {
+  if (frameSlot >= desc_.frameCount || targets_.empty()) {
+    VKR_RES_ERROR("FrameHistoryTarget frame slot {} is unavailable", frameSlot);
+  }
+  return frameSlot == 0 ? *targets_.back() : *targets_[frameSlot - 1];
 }
 
 } // namespace vkr::pipe

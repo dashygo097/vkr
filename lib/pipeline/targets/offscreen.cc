@@ -1,121 +1,83 @@
 #include "vkr/pipeline/targets/offscreen.hh"
 #include "vkr/logger.hh"
-#include <vulkan/vulkan_core.h>
 
 namespace vkr::pipe {
 
-OffscreenTarget::OffscreenTarget(const core::Device &device)
-    : device_(device) {}
-
-void OffscreenTarget::validate() const {
-  if (!desc_.colorEnabled && !desc_.depth) {
-    VKR_RES_ERROR("OffscreenTarget has no attachments");
+auto OffscreenTargetDesc::isValid() const noexcept -> bool {
+  if ((!color && !depthStencil) ||
+      (color && (!color->isValid() ||
+                 (color->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0)) ||
+      (depthStencil && (!depthStencil->isValid() ||
+                        (depthStencil->usage &
+                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0))) {
+    return false;
   }
-
-  if (desc_.colorEnabled && desc_.color.format == VK_FORMAT_UNDEFINED) {
-    VKR_RES_ERROR("OffscreenTarget color attachment has undefined format");
-  }
-
-  if (desc_.colorEnabled &&
-      (desc_.color.width == 0 || desc_.color.height == 0)) {
-    VKR_RES_ERROR("OffscreenTarget color attachment has invalid size: {}x{}",
-                  desc_.color.width, desc_.color.height);
-  }
-
-  if (!desc_.depth) {
-    return;
-  }
-
-  if (desc_.depth->format == VK_FORMAT_UNDEFINED) {
-    VKR_RES_ERROR("OffscreenTarget depth attachment has undefined format");
-  }
-
-  if (desc_.depth->width == 0 || desc_.depth->height == 0) {
-    VKR_RES_ERROR("OffscreenTarget depth attachment has invalid size: {}x{}",
-                  desc_.depth->width, desc_.depth->height);
-  }
-
-  if (desc_.colorEnabled && (desc_.depth->width != desc_.color.width ||
-                             desc_.depth->height != desc_.color.height)) {
-    VKR_RES_ERROR(
-        "OffscreenTarget color/depth size mismatch: color={}x{}, depth={}x{}",
-        desc_.color.width, desc_.color.height, desc_.depth->width,
-        desc_.depth->height);
-  }
+  return !color || !depthStencil ||
+         (color->extent.width == depthStencil->extent.width &&
+          color->extent.height == depthStencil->extent.height);
 }
 
-void OffscreenTarget::create() {
-  validate();
-
-  if (desc_.colorEnabled) {
-    if (!color_) {
-      color_ = std::make_unique<ColorAttachment>(device_);
-      color_->update(desc_.color);
-    } else {
-      color_->create();
-    }
-  } else {
-    color_.reset();
-  }
-
-  if (desc_.depth) {
-    if (!depth_) {
-      depth_ = std::make_unique<DepthAttachment>(device_);
-      depth_->update(*desc_.depth);
-    } else {
-      depth_->create();
-    }
-  } else {
-    depth_.reset();
-  }
-
-  VKR_RES_INFO("OffscreenTarget created: {}x{}, color={}, depth={}", width(),
-               height(), color_ ? "yes" : "no", depth_ ? "yes" : "no");
+auto OffscreenTargetDesc::colorOnly(VkExtent2D extent, VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, format)};
 }
 
-void OffscreenTarget::destory() {
-  depth_.reset();
-  color_.reset();
+auto OffscreenTargetDesc::sampledColorOnly(VkExtent2D extent, VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, format).sampled()};
+}
+
+auto OffscreenTargetDesc::sampledColorDepth(VkExtent2D extent, VkFormat color,
+                                            VkFormat depth)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, color).sampled(),
+          .depthStencil = AttachmentDesc::depthStencil(extent, depth)};
+}
+
+auto OffscreenTargetDesc::shadowMap(VkExtent2D extent, VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.depthStencil =
+              AttachmentDesc::depthStencil(extent, format).sampled()};
 }
 
 void OffscreenTarget::update(const OffscreenTargetDesc &desc) {
+  if (!desc.isValid()) {
+    VKR_RES_ERROR(
+        "OffscreenTarget requires valid attachments with matching extents");
+  }
+
+  std::unique_ptr<Attachment> color;
+  std::unique_ptr<Attachment> depthStencil;
+  if (desc.color) {
+    color = std::make_unique<Attachment>(device_);
+    color->update(*desc.color);
+  }
+  if (desc.depthStencil) {
+    depthStencil = std::make_unique<Attachment>(device_);
+    depthStencil->update(*desc.depthStencil);
+  }
   desc_ = desc;
-  validate();
-
-  if (desc_.colorEnabled) {
-    if (!color_) {
-      color_ = std::make_unique<ColorAttachment>(device_);
-    }
-
-    color_->update(desc_.color);
-  } else {
-    color_.reset();
-  }
-
-  if (desc_.depth) {
-    if (!depth_) {
-      depth_ = std::make_unique<DepthAttachment>(device_);
-    }
-
-    depth_->update(*desc_.depth);
-  } else {
-    depth_.reset();
-  }
+  color_ = std::move(color);
+  depth_stencil_ = std::move(depthStencil);
 }
 
-auto OffscreenTarget::attachmentViews() const -> std::vector<VkImageView> {
-  std::vector<VkImageView> views{};
-  views.reserve((color_ ? 1U : 0U) + (depth_ ? 1U : 0U));
+void OffscreenTarget::destroy() noexcept {
+  depth_stencil_.reset();
+  color_.reset();
+}
 
-  if (color_) {
-    views.push_back(color_->imageView());
+auto OffscreenTarget::color() const -> const Attachment & {
+  if (!color_) {
+    VKR_RES_ERROR("OffscreenTarget has no color attachment");
   }
+  return *color_;
+}
 
-  if (depth_) {
-    views.push_back(depth_->imageView());
+auto OffscreenTarget::depthStencil() const -> const Attachment & {
+  if (!depth_stencil_) {
+    VKR_RES_ERROR("OffscreenTarget has no depth/stencil attachment");
   }
-
-  return views;
+  return *depth_stencil_;
 }
 
 } // namespace vkr::pipe

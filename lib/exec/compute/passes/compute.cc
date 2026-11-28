@@ -47,15 +47,7 @@ auto ComputePass::texture(uint32_t setIndex, uint32_t binding,
 }
 
 auto ComputePass::texture(uint32_t setIndex, uint32_t binding,
-                          const pipe::ColorAttachment &attachment)
-    -> ComputePass & {
-  descriptor_sets_.at(setIndex).texture(binding, attachment);
-  return *this;
-}
-
-auto ComputePass::texture(uint32_t setIndex, uint32_t binding,
-                          const pipe::DepthAttachment &attachment)
-    -> ComputePass & {
+                          const pipe::Attachment &attachment) -> ComputePass & {
   descriptor_sets_.at(setIndex).texture(binding, attachment);
   return *this;
 }

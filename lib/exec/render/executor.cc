@@ -1,5 +1,7 @@
 #include "vkr/exec/render/executor.hh"
 #include "vkr/logger.hh"
+#include "vkr/pipeline/targets/offscreen.hh"
+#include "vkr/pipeline/targets/swapchain.hh"
 #include "vkr/resource/buffer.hh"
 #include <algorithm>
 #include <array>
@@ -10,34 +12,25 @@ namespace vkr::exec {
 RenderExecutor::RenderExecutor(const core::Device &device,
                                const core::Swapchain &swapchain,
                                const core::CommandPool &commandPool,
-                               std::vector<core::CommandBuffer> &commandBuffers)
-    : device_(device), swapchain_(swapchain), command_pool_(commandPool),
-      command_buffers_(commandBuffers) {
+                               uint32_t framesInFlight)
+    : device_(device), swapchain_(swapchain), command_pool_(commandPool) {
   if (command_pool_.queueRole() != core::CommandQueueRole::Graphics) {
     VKR_EXEC_ERROR("RenderExecutor requires a graphics command pool");
-  }
-
-  if (command_buffers_.empty() ||
-      command_buffers_.size() > std::numeric_limits<uint32_t>::max()) {
-    VKR_EXEC_ERROR("RenderExecutor requires initialized command buffers");
-  }
-  for (const auto &buffer : command_buffers_) {
-    if (!buffer.valid()) {
-      VKR_EXEC_ERROR("RenderExecutor received an invalid command buffer");
-    }
   }
 
   if (swapchain_.imageCount() == 0) {
     VKR_EXEC_ERROR("RenderExecutor requires an initialized swapchain");
   }
 
-  image_available_.reserve(framesInFlight());
-  in_flight_.reserve(framesInFlight());
+  command_buffers_ = command_pool_.allocate(framesInFlight);
+  rendering_end_barriers_.reserve(2);
+  image_available_.reserve(framesInFlight);
+  in_flight_.reserve(framesInFlight);
   render_finished_.reserve(swapchain_.imageCount());
-  pipelines_.resize(framesInFlight());
-  pending_frames_.resize(framesInFlight(), false);
+  pipelines_.resize(framesInFlight);
+  pending_frames_.resize(framesInFlight, false);
 
-  for (uint32_t i = 0; i < framesInFlight(); ++i) {
+  for (uint32_t i = 0; i < framesInFlight; ++i) {
     image_available_.emplace_back(device_);
     in_flight_.emplace_back(device_, true);
   }
@@ -112,8 +105,9 @@ void RenderExecutor::submitFrame() {
     VKR_EXEC_ERROR("RenderExecutor::submitFrame called twice for one frame");
   }
 
-  if (render_pass_active_) {
-    VKR_EXEC_ERROR("RenderExecutor::submitFrame called inside a render pass");
+  if (rendering_active_) {
+    VKR_EXEC_ERROR(
+        "RenderExecutor::submitFrame called inside a rendering scope");
   }
 
   if (profiler_) {
@@ -167,46 +161,210 @@ auto RenderExecutor::framesInFlight() const noexcept -> uint32_t {
   return static_cast<uint32_t>(command_buffers_.size());
 }
 
-void RenderExecutor::beginPass(const pipe::RenderPass &renderPass,
-                               const Framebuffers &framebuffers,
-                               const std::vector<VkClearValue> &clearValues,
-                               uint32_t framebufferIndex,
-                               VkSubpassContents contents) {
-  ensureRecording("beginPass");
-  if (render_pass_active_) {
-    VKR_EXEC_ERROR("RenderExecutor::beginPass called inside a render pass");
+auto RenderExecutor::imageAccess(VkImageLayout layout) const noexcept
+    -> std::pair<VkPipelineStageFlags, VkAccessFlags> {
+  const VkPipelineStageFlags depthStages =
+      VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+      VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+  const auto compute =
+      (device_.queueFamilies()[device_.graphicsFamily()].queueFlags &
+       VK_QUEUE_COMPUTE_BIT) != 0
+          ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+          : 0;
+  const auto shaders = static_cast<VkPipelineStageFlags>(
+      VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT | compute);
+  switch (layout) {
+  case VK_IMAGE_LAYOUT_UNDEFINED:
+    return {VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0};
+  case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+    return {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT};
+  case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+    return {depthStages, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT};
+  case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
+    return {shaders | depthStages,
+            VK_ACCESS_SHADER_READ_BIT |
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT};
+  case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+    return {shaders, VK_ACCESS_SHADER_READ_BIT};
+  case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+    return {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT};
+  case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+    return {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+  case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
+    return {VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0};
+  default:
+    return {VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
   }
-
-  if (framebufferIndex >= framebuffers.buffers().size()) {
-    VKR_EXEC_ERROR("Framebuffer index {} out of range, framebuffer count {}",
-                   framebufferIndex, framebuffers.buffers().size());
-  }
-
-  const auto extent = framebuffers.extent();
-  if (extent.width == 0 || extent.height == 0) {
-    VKR_EXEC_ERROR("Framebuffers has invalid extent: {}x{}", extent.width,
-                   extent.height);
-  }
-
-  VkRenderPassBeginInfo info{};
-  info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-  info.renderPass = renderPass.renderPass();
-  info.framebuffer = framebuffers.buffer(framebufferIndex);
-  info.renderArea = {.offset = {0, 0}, .extent = extent};
-  info.clearValueCount = static_cast<uint32_t>(clearValues.size());
-  info.pClearValues = clearValues.empty() ? nullptr : clearValues.data();
-
-  vkCmdBeginRenderPass(commandBuffer(), &info, contents);
-  render_pass_active_ = true;
 }
 
-void RenderExecutor::endPass() {
-  ensureRecording("endPass");
-  if (!render_pass_active_) {
-    VKR_EXEC_ERROR("RenderExecutor::endPass called outside a render pass");
+void RenderExecutor::transitionImage(VkImage image,
+                                     VkImageSubresourceRange range,
+                                     VkImageLayout oldLayout,
+                                     VkImageLayout newLayout) {
+  VkImageMemoryBarrier barrier{};
+  barrier.image = image;
+  barrier.subresourceRange = range;
+  barrier.oldLayout = oldLayout;
+  barrier.newLayout = newLayout;
+  transitionImage(barrier, oldLayout);
+}
+
+void RenderExecutor::transitionImage(VkImageMemoryBarrier barrier,
+                                     VkImageLayout previousLayout) {
+  ensureRecording("transitionImage");
+  if (rendering_active_) {
+    VKR_EXEC_ERROR("Image layout transitions require ending rendering");
   }
-  vkCmdEndRenderPass(commandBuffer());
-  render_pass_active_ = false;
+  auto [sourceStages, sourceAccess] = imageAccess(previousLayout);
+  const auto [destinationStages, destinationAccess] =
+      imageAccess(barrier.newLayout);
+  if (barrier.image == swapchain_.images().at(imageIndex()) &&
+      (barrier.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED ||
+       barrier.oldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)) {
+    sourceStages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    sourceAccess = 0;
+  } else if (previousLayout != VK_IMAGE_LAYOUT_UNDEFINED &&
+             (barrier.newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL ||
+              barrier.newLayout ==
+                  VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)) {
+    sourceStages |= destinationStages;
+    sourceAccess |= destinationAccess;
+  }
+  barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+  barrier.srcAccessMask = sourceAccess;
+  barrier.dstAccessMask = destinationAccess;
+  barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  vkCmdPipelineBarrier(commandBuffer(), sourceStages, destinationStages, 0, 0,
+                       nullptr, 0, nullptr, 1, &barrier);
+}
+
+void RenderExecutor::beginRendering(const VkRenderingInfo &info) {
+  ensureRecording("beginRendering");
+  if (rendering_active_ || info.renderArea.extent.width == 0 ||
+      info.renderArea.extent.height == 0) {
+    VKR_EXEC_ERROR("Cannot begin rendering inside a rendering scope or with an "
+                   "empty render area");
+  }
+  device_.cmdBeginRendering()(commandBuffer(), &info);
+  rendering_active_ = true;
+}
+
+void RenderExecutor::beginRendering(const pipe::OffscreenTarget &target,
+                                    VkClearColorValue colorClear,
+                                    VkClearDepthStencilValue depthClear,
+                                    VkAttachmentLoadOp loadOp,
+                                    VkImageAspectFlags aspects) {
+  VkRenderingAttachmentInfo color{};
+  color.loadOp = loadOp;
+  VkImage image = VK_NULL_HANDLE;
+  auto outputLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  if (target.hasColor() && (aspects & VK_IMAGE_ASPECT_COLOR_BIT) != 0) {
+    const auto &attachment = target.color();
+    color = attachment.renderingInfo(loadOp, {.color = colorClear});
+    image = attachment.image();
+    outputLayout = attachment.outputLayout();
+  }
+  std::optional<std::reference_wrapper<const pipe::Attachment>> depthStencil;
+  if (target.hasDepthStencil() &&
+      (target.depthStencil().aspects() & aspects) != 0) {
+    depthStencil = std::cref(target.depthStencil());
+  }
+  beginTargetRendering(target.extent(), image, outputLayout, color,
+                       depthStencil, depthClear, aspects);
+}
+
+void RenderExecutor::beginRendering(const pipe::SwapchainTarget &target,
+                                    VkClearColorValue colorClear,
+                                    VkClearDepthStencilValue depthClear) {
+  const auto image = target.image(imageIndex());
+  if (image != swapchain_.images().at(imageIndex())) {
+    VKR_EXEC_ERROR(
+        "SwapchainTarget must reference the executor's acquired image");
+  }
+  std::optional<std::reference_wrapper<const pipe::Attachment>> depthStencil;
+  if (target.hasDepthStencil()) {
+    depthStencil = std::cref(target.depthStencil());
+  }
+  beginTargetRendering(target.extent(), image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                       target.colorInfo(imageIndex(), colorClear), depthStencil,
+                       depthClear);
+}
+
+void RenderExecutor::beginTargetRendering(
+    VkExtent2D extent, VkImage colorImage, VkImageLayout colorOutputLayout,
+    const VkRenderingAttachmentInfo &color,
+    const std::optional<std::reference_wrapper<const pipe::Attachment>> &depth,
+    VkClearDepthStencilValue depthClear, VkImageAspectFlags requestedAspects) {
+  ensureRecording("beginRendering");
+  if (rendering_active_ || extent.width == 0 || extent.height == 0 ||
+      (colorImage == VK_NULL_HANDLE && !depth)) {
+    VKR_EXEC_ERROR("Cannot begin rendering without a drawable target or inside "
+                   "a rendering scope");
+  }
+
+  const bool discard = color.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ||
+                       color.loadOp == VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  const auto prepare = [&](VkImage image, VkImageAspectFlags aspects,
+                           VkImageLayout attachmentLayout,
+                           VkImageLayout outputLayout) {
+    VkImageMemoryBarrier barrier{};
+    barrier.image = image;
+    barrier.subresourceRange = {aspects, 0, 1, 0, 1};
+    barrier.oldLayout = discard ? VK_IMAGE_LAYOUT_UNDEFINED : outputLayout;
+    barrier.newLayout = attachmentLayout;
+    transitionImage(barrier, outputLayout);
+    if (outputLayout != attachmentLayout) {
+      barrier.oldLayout = attachmentLayout;
+      barrier.newLayout = outputLayout;
+      rendering_end_barriers_.push_back(barrier);
+    }
+  };
+
+  VkRenderingInfo info{};
+  info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+  info.renderArea.extent = extent;
+  info.layerCount = 1;
+  if (colorImage != VK_NULL_HANDLE) {
+    prepare(colorImage, VK_IMAGE_ASPECT_COLOR_BIT, color.imageLayout,
+            colorOutputLayout);
+    info.colorAttachmentCount = 1;
+    info.pColorAttachments = &color;
+  }
+  VkRenderingAttachmentInfo depthStencil{};
+  if (depth) {
+    const auto &attachment = depth->get();
+    const auto aspects = attachment.aspects();
+    depthStencil =
+        attachment.renderingInfo(color.loadOp, {.depthStencil = depthClear});
+    prepare(attachment.image(), aspects, depthStencil.imageLayout,
+            attachment.outputLayout());
+    if ((aspects & requestedAspects & VK_IMAGE_ASPECT_DEPTH_BIT) != 0) {
+      info.pDepthAttachment = &depthStencil;
+    }
+    if ((aspects & requestedAspects & VK_IMAGE_ASPECT_STENCIL_BIT) != 0) {
+      info.pStencilAttachment = &depthStencil;
+    }
+  }
+  beginRendering(info);
+}
+
+void RenderExecutor::endRendering() {
+  ensureRecording("endRendering");
+  if (!rendering_active_) {
+    VKR_EXEC_ERROR(
+        "RenderExecutor::endRendering called outside a rendering scope");
+  }
+  device_.cmdEndRendering()(commandBuffer());
+  rendering_active_ = false;
+  for (const auto &barrier : rendering_end_barriers_) {
+    transitionImage(barrier, barrier.oldLayout);
+  }
+  rendering_end_barriers_.clear();
 }
 
 void RenderExecutor::barrier(VkPipelineStageFlags sourceStage,
@@ -214,8 +372,8 @@ void RenderExecutor::barrier(VkPipelineStageFlags sourceStage,
                              VkPipelineStageFlags destinationStage,
                              VkAccessFlags destinationAccess) {
   ensureRecording("barrier");
-  if (render_pass_active_) {
-    VKR_EXEC_ERROR("RenderExecutor::barrier requires ending the render pass");
+  if (rendering_active_) {
+    VKR_EXEC_ERROR("RenderExecutor::barrier requires ending rendering");
   }
   if (sourceStage == 0 || destinationStage == 0) {
     VKR_EXEC_ERROR("Barrier requires nonzero pipeline stages");
@@ -243,8 +401,8 @@ void RenderExecutor::barrier(const res::BufferSlice &slice,
                              VkPipelineStageFlags destinationStage,
                              VkAccessFlags destinationAccess) {
   ensureRecording("barrier");
-  if (render_pass_active_) {
-    VKR_EXEC_ERROR("RenderExecutor::barrier requires ending the render pass");
+  if (rendering_active_) {
+    VKR_EXEC_ERROR("RenderExecutor::barrier requires ending rendering");
   }
   if (!slice.valid() || sourceStage == 0 || destinationStage == 0) {
     VKR_EXEC_ERROR("Buffer barrier requires a valid range and nonzero stages");

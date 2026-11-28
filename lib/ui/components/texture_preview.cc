@@ -151,15 +151,15 @@ TexturePreview::Frame::Frame(const core::Device &device)
                  res::UniformBuffer{device, sizeof(Parameters)}},
       readback(device) {}
 
-TexturePreview::TexturePreview(
-    const core::Device &device, const pipe::RenderPass &renderPass,
-    const std::vector<core::CommandBuffer> &commandBuffers,
-    const scene::Scene &scene, const Selection &selection)
-    : device_(device), render_pass_(renderPass),
-      command_buffers_(commandBuffers), scene_(scene), selection_(selection),
+TexturePreview::TexturePreview(const core::Device &device, VkFormat colorFormat,
+                               uint32_t framesInFlight,
+                               const scene::Scene &scene,
+                               const Selection &selection)
+    : device_(device), color_format_(colorFormat), scene_(scene),
+      selection_(selection),
       image_layout_(device), parameter_layout_(device),
       descriptor_pool_(device), nearest_sampler_(device),
-      linear_sampler_(device), pipeline_(device, renderPass) {
+      linear_sampler_(device), pipeline_(device) {
   static_assert(sizeof(Parameters) == 32);
   static_assert(offsetof(Parameters, exposure) == 16);
   pipe::DescriptorSetLayoutDesc imageLayoutDesc{};
@@ -168,19 +168,18 @@ TexturePreview::TexturePreview(
   pipe::DescriptorSetLayoutDesc parameterLayoutDesc{};
   parameterLayoutDesc.uniform(0, VK_SHADER_STAGE_FRAGMENT_BIT);
   parameter_layout_.update(parameterLayoutDesc);
-  const auto frameCount = static_cast<uint32_t>(commandBuffers.size());
   descriptor_pool_.update({
       .poolSizes = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                     frameCount * 2U},
-                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frameCount * 2U}},
-      .maxSets = frameCount * 4U,
+                     framesInFlight * 2U},
+                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, framesInFlight * 2U}},
+      .maxSets = framesInFlight * 4U,
   });
-  image_sets_.reserve(commandBuffers.size() * 2U);
-  parameter_sets_.reserve(commandBuffers.size() * 2U);
+  image_sets_.reserve(framesInFlight * 2U);
+  parameter_sets_.reserve(framesInFlight * 2U);
   nearest_sampler_.update(res::SamplerDesc::nearestClampToEdge());
   linear_sampler_.update(res::SamplerDesc::linearClampToEdge());
-  draws_.reserve(commandBuffers.size() * 2U);
-  for (uint32_t frame = 0; frame < commandBuffers.size(); ++frame) {
+  draws_.reserve(framesInFlight * 2U);
+  for (uint32_t frame = 0; frame < framesInFlight; ++frame) {
     frames_.push_back(std::make_unique<Frame>(device));
     for (uint32_t slot = 0; slot < 2; ++slot) {
       image_sets_.emplace_back(device_, descriptor_pool_, image_layout_);
@@ -341,15 +340,17 @@ void TexturePreview::createPipeline() {
           .alphaBlend();
   desc.colorBlend.attachments[0].dstAlphaBlendFactor =
       VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+  desc.rendering(color_format_);
   if (!pipeline_.update(desc)) {
     VKR_UI_ERROR("Failed to create Inspector preview pipeline");
   }
 }
 
-void TexturePreview::prepare(uint32_t frameIndex) {
+void TexturePreview::prepare(uint32_t frameIndex,
+                             VkCommandBuffer commandBuffer) {
   frame_index_ = frameIndex;
   auto &frame = *frames_.at(frameIndex);
-  // The application has already waited for this slot's fence. Coherent mapped
+  // The executor has already waited for this slot's fence. Coherent mapped
   // memory is read only here, never by waiting for a probe in the UI thread.
   if (frame.probe) {
     const auto current = image();
@@ -384,7 +385,6 @@ void TexturePreview::prepare(uint32_t frameIndex) {
                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     (void)frame.readback.map();
   }
-  const auto commandBuffer = command_buffers_.at(frameIndex).buffer();
   VkImageMemoryBarrier barrier{};
   barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
   barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
@@ -608,8 +608,7 @@ void TexturePreview::draw(const Image &value, ImVec2 available,
   parameters.depthMax = depth_max_;
   const bool linearColor =
       srgb_ && !parameters.depth && parameters.channel != 5;
-  const auto outputFormat =
-      static_cast<vk::Format>(render_pass_.desc().colors.at(0).format);
+  const auto outputFormat = static_cast<vk::Format>(color_format_);
   const bool srgbOutput =
       std::string_view(vk::componentNumericFormat(outputFormat, 0)) == "SRGB";
   parameters.encodeSrgb =

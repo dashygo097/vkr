@@ -1,12 +1,12 @@
 #pragma once
 
-#include "vkr/core/command/buffer.hh"
+#include "vkr/core/device.hh"
 #include "vkr/exec/capability.hh"
 #include "vkr/exec/graph.hh"
-#include "vkr/pipeline/render_pass.hh"
 #include "vkr/scene/scene.hh"
 #include "vkr/ui/components/ui_component.hh"
 #include "vkr/ui/selection.hh"
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,24 +18,24 @@ class TexturePreview;
 
 class InspectorPanel final : public UiComponent {
 public:
-  InspectorPanel(const core::Device &device,
-                 const std::vector<core::CommandBuffer> &commandBuffers,
-                 const scene::Scene &scene, const Selection &selection,
+  InspectorPanel(const core::Device &device, const scene::Scene &scene,
+                 const Selection &selection,
                  std::function<void(Selection)> onSelect);
   ~InspectorPanel() override;
 
-  void attachPresentation(const pipe::RenderPass &renderPass,
-                          const exec::Graph &graph);
-  void detachPresentation() noexcept;
-  void prepare(uint32_t frameIndex);
-
 private:
+  friend class UI;
+
+  void createPreview(VkFormat colorFormat, uint32_t framesInFlight);
+  void destroyPreview() noexcept;
+  void bindGraph(const exec::Graph &graph);
+  void unbindGraph() noexcept;
+  void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer);
   void render() override;
   void renderResource();
-  void renderPass();
+  void renderSelectedPass();
 
   const core::Device &device_;
-  const std::vector<core::CommandBuffer> &command_buffers_;
   const scene::Scene &scene_;
   const Selection &selection_;
   std::function<void(Selection)> on_select_;
