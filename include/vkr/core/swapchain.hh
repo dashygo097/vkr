@@ -6,11 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <vulkan/vulkan_core.h>
 
 namespace vkr::core {
 
 struct SwapchainDesc {
-  VkPresentModeKHR presentMode{VK_PRESENT_MODE_IMMEDIATE_KHR};
+  VkPresentModeKHR presentMode{VK_PRESENT_MODE_FIFO_KHR};
   uint32_t minImageCount{0};
 
   [[nodiscard]] auto isValid() const noexcept -> bool {
