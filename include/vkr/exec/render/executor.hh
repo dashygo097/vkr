@@ -41,7 +41,7 @@ public:
   RenderExecutor(const RenderExecutor &) = delete;
   auto operator=(const RenderExecutor &) -> RenderExecutor & = delete;
 
-  auto beginFrame() -> bool;
+  auto beginFrame(uint64_t acquireTimeout = UINT64_MAX) -> bool;
   void submitFrame();
   void presentFrame();
   void endFrame();
@@ -51,6 +51,10 @@ public:
 
   [[nodiscard]] auto swapchainOutOfDate() const noexcept -> bool {
     return swapchain_out_of_date_;
+  }
+
+  [[nodiscard]] auto surfaceLost() const noexcept -> bool {
+    return surface_lost_;
   }
 
   [[nodiscard]] auto consumeSwapchainOutOfDate() noexcept -> bool {
@@ -147,6 +151,7 @@ private:
   bool frame_submitted_{false};
   bool frame_presented_{false};
   bool swapchain_out_of_date_{false};
+  bool surface_lost_{false};
   bool rendering_active_{false};
   std::vector<VkImageMemoryBarrier> rendering_end_barriers_{};
   bool presentation_pending_{false};
@@ -169,7 +174,7 @@ private:
       VkImageAspectFlags aspects = VK_IMAGE_ASPECT_DEPTH_BIT |
                                    VK_IMAGE_ASPECT_STENCIL_BIT);
 
-  auto acquireNextImage(uint32_t &imageIndex) -> bool;
+  auto acquireNextImage(uint32_t &imageIndex, uint64_t timeout) -> bool;
   void submitCommandBuffer();
   void present(uint32_t imageIndex);
 };

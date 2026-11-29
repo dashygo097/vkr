@@ -6,15 +6,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Add cmake module path
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-message(STATUS "CMake module path: ${CMAKE_MODULE_PATH}")
-
-# Optional local settings override the shared defaults.
 include("${CMAKE_CURRENT_BINARY_DIR}/config.cmake" OPTIONAL)
-include(Platform)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.cmake")
+include(Platform)
 include(GNUInstallDirs)
-
-vkr_configure_platform_build()
 include(Helpers)
 include(VkApp)
 include(CompilerSetup)
@@ -23,8 +18,11 @@ include(Dependencies)
 include(LibraryTargets)
 include(Stastics)
 
-# tools 
 if(ENABLE_TOOLING)
   enable_testing()
   add_subdirectory(tools)
+endif()
+
+if(ENABLE_SAMPLES)
+  add_subdirectory(samples)
 endif()

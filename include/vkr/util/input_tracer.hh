@@ -7,6 +7,9 @@
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <SDL3/SDL.h>
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <android/input.h>
+#include <android/keycodes.h>
 #endif
 
 namespace vkr::util {
@@ -30,14 +33,26 @@ inline constexpr int space = GLFW_KEY_SPACE;
 inline constexpr int leftShift = GLFW_KEY_LEFT_SHIFT;
 inline constexpr int escape = GLFW_KEY_ESCAPE;
 
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+inline constexpr int w = AKEYCODE_W;
+inline constexpr int a = AKEYCODE_A;
+inline constexpr int s = AKEYCODE_S;
+inline constexpr int d = AKEYCODE_D;
+inline constexpr int space = AKEYCODE_SPACE;
+inline constexpr int leftShift = AKEYCODE_SHIFT_LEFT;
+inline constexpr int escape = AKEYCODE_ESCAPE;
 #endif
 } // namespace key
 
 namespace mouseButton {
 #ifdef VKR_WINDOW_BACKEND_SDL3
 inline constexpr int left = SDL_BUTTON_LEFT;
+
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
 inline constexpr int left = GLFW_MOUSE_BUTTON_LEFT;
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+inline constexpr int left = AMOTION_EVENT_BUTTON_PRIMARY;
 #endif
 } // namespace mouseButton
 
@@ -55,6 +70,9 @@ public:
   auto operator=(const InputTracer &) -> InputTracer & = delete;
 
   void installCallbacks();
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+  void processEvent(const AInputEvent &event);
+#endif
   void beginFrame();
   void update();
 
@@ -93,6 +111,9 @@ private:
   static constexpr size_t KeyCount = GLFW_KEY_LAST + 1;
   static constexpr size_t MouseButtonCount = GLFW_MOUSE_BUTTON_LAST + 1;
 
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+  static constexpr size_t KeyCount = AKEYCODE_SCREENSHOT + 1;
+  static constexpr size_t MouseButtonCount = AMOTION_EVENT_BUTTON_PRIMARY + 1;
 #endif
 
   core::NativeWindow *window_{nullptr};

@@ -44,7 +44,7 @@ auto main(int, char **) -> int {
   InstanceDesc instDesc{};
   instDesc.name = "rotate_cube";
   instDesc.version = VK_MAKE_VERSION(1, 0, 0);
-  instDesc.surfaceIntegration = defaultSurfaceIntegration;
+  instDesc.presentation = true;
 
   Instance instance;
   instance.update(instDesc);
@@ -61,8 +61,8 @@ auto main(int, char **) -> int {
   // swapchain
   SwapchainDesc swapchainDesc{};
 
-  Swapchain swapchain{window, surface, device};
-  swapchain.update(swapchainDesc);
+  Swapchain swapchain{surface, device};
+  swapchain.update(swapchainDesc, {window.width(), window.height()});
 
   // command pool
   CommandPoolDesc commandPoolDesc{};

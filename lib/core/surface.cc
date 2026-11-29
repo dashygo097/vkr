@@ -1,50 +1,60 @@
 #include "vkr/core/surface.hh"
+#include "vkr/core/window.hh"
 #include "vkr/logger.hh"
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
-#include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <vulkan/vulkan_android.h>
+
 #endif
 
 namespace vkr::core {
 Surface::Surface(const Instance &instance, const Window &window)
-    : instance_(instance), window_(window) {
-  VKR_CORE_INFO("Creating window surface...");
-
-  create();
-
-  VKR_CORE_INFO("Window surface created.");
-}
-
-Surface::~Surface() {
-  if (surface_ != VK_NULL_HANDLE) {
-#ifdef VKR_WINDOW_BACKEND_SDL3
-    SDL_Vulkan_DestroySurface(instance_.instance(), surface_, nullptr);
-
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
-    vkDestroySurfaceKHR(instance_.instance(), surface_, nullptr);
-
-#endif
-    surface_ = VK_NULL_HANDLE;
-  }
-}
-
-void Surface::create() {
-  if (instance_.surfaceIntegration() != defaultSurfaceIntegration) {
-    VKR_CORE_ERROR("Cannot create a surface without the active window backend");
+    : instance_(instance) {
+  if (!window.nativeWindow() ||
+      !instance_.hasExtension(VK_KHR_SURFACE_EXTENSION_NAME)) {
+    VKR_CORE_ERROR(
+        "Surface requires an initialized window and presentation instance");
   }
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  if (!SDL_Vulkan_CreateSurface(window_.nativeWindow(), instance_.instance(),
+  if (!SDL_Vulkan_CreateSurface(window.nativeWindow(), instance_.instance(),
                                 nullptr, &surface_)) {
     VKR_CORE_ERROR("Failed to create SDL Vulkan surface: {}", SDL_GetError());
   }
 
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-  if (glfwCreateWindowSurface(instance_.instance(), window_.nativeWindow(),
+  if (glfwCreateWindowSurface(instance_.instance(), window.nativeWindow(),
                               nullptr, &surface_) != VK_SUCCESS) {
     VKR_CORE_ERROR("Failed to create window surface!");
   }
 
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+  const auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
+      vkGetInstanceProcAddr(instance_.instance(), "vkCreateAndroidSurfaceKHR"));
+  if (!create) {
+    VKR_CORE_ERROR("Vulkan Android surface entry point is unavailable");
+  }
+  VkAndroidSurfaceCreateInfoKHR info{};
+  info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+  info.window = window.nativeWindow();
+  const auto result = create(instance_.instance(), &info, nullptr, &surface_);
+  if (result != VK_SUCCESS) {
+    VKR_CORE_ERROR("Failed to create Android Vulkan surface: {}",
+                   static_cast<int>(result));
+  }
+#endif
+}
+
+Surface::~Surface() {
+  if (surface_ == VK_NULL_HANDLE) {
+    return;
+  }
+#ifdef VKR_WINDOW_BACKEND_SDL3
+  SDL_Vulkan_DestroySurface(instance_.instance(), surface_, nullptr);
+#else
+  vkDestroySurfaceKHR(instance_.instance(), surface_, nullptr);
 #endif
 }
 

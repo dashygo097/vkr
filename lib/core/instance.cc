@@ -6,8 +6,13 @@
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
 #include <GLFW/glfw3.h>
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <vulkan/vulkan_android.h>
+
 #endif
 
 namespace vkr::core {
@@ -135,7 +140,6 @@ void Instance::update(const InstanceDesc &desc) {
 #endif
 
   vk_instance_ = instance;
-  surface_integration_ = desc.surfaceIntegration;
   api_version_ = desc.apiVersion;
 
   for (const auto &ext : enabled_extensions_) {
@@ -173,12 +177,7 @@ void Instance::querySupport() {
 void Instance::resolveExtensions(const InstanceDesc &desc) {
   enabled_extensions_.clear();
 
-  if (desc.surfaceIntegration != SurfaceIntegration::None) {
-    if (desc.surfaceIntegration != defaultSurfaceIntegration) {
-      VKR_CORE_ERROR(
-          "Requested window backend is unavailable in this VKR build");
-    }
-
+  if (desc.presentation) {
     uint32_t extensionCount = 0;
 #ifdef VKR_WINDOW_BACKEND_SDL3
     const auto extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
@@ -191,6 +190,10 @@ void Instance::resolveExtensions(const InstanceDesc &desc) {
     if (!extensions || extensionCount == 0) {
       VKR_CORE_ERROR("Failed to query GLFW Vulkan extensions");
     }
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    const char *const extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME,
+                                      VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+    extensionCount = 2;
 #endif
 
     for (uint32_t i = 0; i < extensionCount; ++i) {

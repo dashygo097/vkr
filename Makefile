@@ -42,6 +42,3 @@ help:
 	@echo "  CMAKE_ARGS=$(CMAKE_ARGS)"
 	@echo "  BUILD_ARGS=$(BUILD_ARGS)"
 	@echo "  INSTALL_ARGS=$(INSTALL_ARGS)"
-	@echo ""
-	@echo "Examples consume the installed package independently:"
-	@echo "  make -C examples CMAKE_ARGS=\"-DCMAKE_PREFIX_PATH=$(INSTALL_DIR)\""

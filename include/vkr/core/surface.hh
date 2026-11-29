@@ -1,9 +1,10 @@
 #pragma once
 
 #include "vkr/core/instance.hh"
-#include "vkr/core/window.hh"
 
 namespace vkr::core {
+
+class Window;
 
 class Surface {
 public:
@@ -20,11 +21,8 @@ public:
 private:
   // dependencies
   const Instance &instance_;
-  const Window &window_;
 
   // components
   VkSurfaceKHR surface_{VK_NULL_HANDLE};
-
-  void create();
 };
 } // namespace vkr::core

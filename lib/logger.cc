@@ -1,6 +1,10 @@
 #include "vkr/logger.hh"
 #include <spdlog/pattern_formatter.h>
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+#include <spdlog/sinks/android_sink.h>
+#else
 #include <spdlog/sinks/basic_file_sink.h>
+#endif
 #include <vector>
 
 namespace vkr {
@@ -21,6 +25,10 @@ void Logger::init() {
   std::call_once(once, []() -> void {
     std::vector<spdlog::sink_ptr> sinks;
 
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+    sinks.push_back(std::make_shared<spdlog::sinks::android_sink_mt>("VKR"));
+#else
+
     auto console_formatter = std::make_unique<spdlog::pattern_formatter>();
     console_formatter->add_flag<Formatter>('*');
     console_formatter->set_pattern("%^%*%$ \033[2mlibvkr::%n\033[0m %v");
@@ -33,6 +41,7 @@ void Logger::init() {
         std::make_shared<spdlog::sinks::basic_file_sink_mt>("vkr.log", true);
     file_sink->set_pattern("[%T] [%l] %n: %v");
     sinks.push_back(file_sink);
+#endif
 
     ui_sink_ = std::make_shared<UiLogSink>(1000);
     ui_sink_->set_pattern(" %-5l %-16n %v");
@@ -64,6 +73,51 @@ void Logger::init() {
     ui_logger_->set_level(spdlog::level::trace);
     ml_logger_->set_level(spdlog::level::trace);
   });
+}
+
+auto Logger::getUiSink() -> std::shared_ptr<UiLogSink> & {
+  init();
+  return ui_sink_;
+}
+
+auto Logger::getUtilLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return util_logger_;
+}
+
+auto Logger::getCoreLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return core_logger_;
+}
+
+auto Logger::getResourceLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return resource_logger_;
+}
+
+auto Logger::getPipelineLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return pipeline_logger_;
+}
+
+auto Logger::getExecLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return exec_logger_;
+}
+
+auto Logger::getSceneLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return scene_logger_;
+}
+
+auto Logger::getUiLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return ui_logger_;
+}
+
+auto Logger::getMlLogger() -> std::shared_ptr<spdlog::logger> & {
+  init();
+  return ml_logger_;
 }
 
 } // namespace vkr

@@ -1,11 +1,27 @@
 # Find and configure all external dependencies
 
-# Vulkan SDK
+set(vkr_build_shared_libs "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF)
+
+add_subdirectory(3rdparty/Vulkan-Headers EXCLUDE_FROM_ALL)
 find_package(Vulkan REQUIRED COMPONENTS ${VKR_PLATFORM_VULKAN_COMPONENTS})
-vkr_configure_shaderc_headers(VKR_SHADERC_HEADERS_FOUND)
-if(NOT VKR_SHADERC_HEADERS_FOUND)
-  message(FATAL_ERROR "Shaderc headers are required for the Android build of VKR")
-endif()
+
+set(SHADERC_GLSLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glslang")
+set(SHADERC_SPIRV_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/SPIRV-Headers")
+set(SHADERC_SPIRV_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/SPIRV-Tools")
+set(SHADERC_SKIP_TESTS ON)
+set(SHADERC_SKIP_EXAMPLES ON)
+set(SHADERC_SKIP_EXECUTABLES ON)
+set(SHADERC_SKIP_COPYRIGHT_CHECK ON)
+set(SPIRV_SKIP_EXECUTABLES ON)
+set(SHADERC_ENABLE_SHARED_CRT ON)
+add_subdirectory(3rdparty/shaderc EXCLUDE_FROM_ALL)
+find_package(Threads REQUIRED)
+target_link_libraries(shaderc_combined INTERFACE Threads::Threads)
+target_include_directories(shaderc_combined SYSTEM INTERFACE
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/shaderc/libshaderc/include>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+)
 
 set(HAS_SLANG FALSE)
 if(ENABLE_SLANG)
@@ -21,13 +37,6 @@ if(ENABLE_SLANG)
   endif()
 endif()
 
-if(VKR_USE_SYSTEM_SHADERC_DEPS)
-  find_package(SPIRV-Tools CONFIG REQUIRED)
-  find_package(SPIRV-Tools-opt CONFIG REQUIRED)
-  find_package(glslang CONFIG REQUIRED)
-endif()
-
-# 3rdparty
 if(WINDOW_BACKEND STREQUAL "GLFW")
   set(GLFW_BUILD_DOCS     OFF CACHE BOOL "Disable GLFW docs" FORCE)
   set(GLFW_BUILD_TESTS    OFF CACHE BOOL "Disable GLFW tests" FORCE)
@@ -38,11 +47,25 @@ if(WINDOW_BACKEND STREQUAL "GLFW")
   set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_glfw)
   get_target_property(VKR_WINDOW_BACKEND_VERSION glfw VERSION)
 elseif(WINDOW_BACKEND STREQUAL "SDL3")
-  find_package(SDL3 CONFIG REQUIRED)
-  vkr_configure_sdl3_headers()
+  set(SDL_INSTALL ON)
+  set(SDL_TEST_LIBRARY OFF)
+  set(SDL_TESTS OFF)
+  set(SDL_EXAMPLES OFF)
+  if(ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    set(SDL_OPENGLES OFF)
+  endif()
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.25")
+    add_subdirectory(3rdparty/sdl3 SYSTEM)
+  else()
+    add_subdirectory(3rdparty/sdl3)
+  endif()
   set(VKR_WINDOW_LIBRARY SDL3::SDL3)
   set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_sdl3)
-  set(VKR_WINDOW_BACKEND_VERSION "${SDL3_VERSION}")
+  get_directory_property(VKR_WINDOW_BACKEND_VERSION DIRECTORY 3rdparty/sdl3
+    DEFINITION SDL3_VERSION)
+elseif(WINDOW_BACKEND STREQUAL "ANDROID")
+  set(VKR_WINDOW_LIBRARY android)
+  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_android)
 endif()
 add_subdirectory(3rdparty/glm EXCLUDE_FROM_ALL)
 add_subdirectory(3rdparty/tinyobjloader EXCLUDE_FROM_ALL)
@@ -59,6 +82,9 @@ add_library(imgui STATIC
   3rdparty/imgui/backends/${VKR_IMGUI_PLATFORM_BACKEND}.cpp
   3rdparty/imgui/backends/imgui_impl_vulkan.cpp
 )
+set_target_properties(imgui PROPERTIES
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/imgui"
+)
 target_include_directories(imgui PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui>"
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui/backends>"
@@ -68,6 +94,9 @@ target_include_directories(imgui PUBLIC
 target_link_libraries(imgui PRIVATE ${VKR_WINDOW_LIBRARY} Vulkan::Vulkan)
 
 add_library(ImGuiColorTextEdit STATIC 3rdparty/ImGuiColorTextEdit/TextEditor.cpp)
+set_target_properties(ImGuiColorTextEdit PROPERTIES
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/ImGuiColorTextEdit"
+)
 target_include_directories(ImGuiColorTextEdit PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuiColorTextEdit>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/ImGuiColorTextEdit>"
@@ -88,3 +117,6 @@ target_include_directories(tomlplusplus_tomlplusplus INTERFACE
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 target_link_libraries(imguizmo PUBLIC imgui)
+
+set(BUILD_SHARED_LIBS "${vkr_build_shared_libs}")
+unset(vkr_build_shared_libs)

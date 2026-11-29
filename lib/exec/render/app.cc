@@ -21,6 +21,7 @@ void RenderApplication::run() {
 void RenderApplication::initVulkan() {
   Logger::init();
   configure();
+  ctx.instance.presentation = true;
   ctx.commandPool.queueRole = core::CommandQueueRole::Graphics;
 
   if (!ctx.isValid()) {
@@ -66,8 +67,8 @@ void RenderApplication::initVulkan() {
   }
 
   // swapchain
-  swapchain_ = std::make_unique<core::Swapchain>(*window_, *surface_, *device_);
-  swapchain_->update(ctx.swapchain);
+  swapchain_ = std::make_unique<core::Swapchain>(*surface_, *device_);
+  swapchain_->update(ctx.swapchain, {window_->width(), window_->height()});
 
   // command pool
   command_pool_ = std::make_unique<core::CommandPool>(*device_);
@@ -148,6 +149,9 @@ void RenderApplication::mainLoop() {
 
 void RenderApplication::drawFrame() {
   if (!executor_->beginFrame()) {
+    if (executor_->surfaceLost()) {
+      VKR_EXEC_ERROR("The render window surface was lost");
+    }
     if (executor_->consumeSwapchainOutOfDate()) {
       recreateSwapchain();
     }
@@ -177,6 +181,9 @@ void RenderApplication::drawFrame() {
   graph_->present();
   executor_->endFrame();
 
+  if (executor_->surfaceLost()) {
+    VKR_EXEC_ERROR("The render window surface was lost");
+  }
   if (executor_->consumeSwapchainOutOfDate()) {
     recreateSwapchain();
   }
@@ -196,7 +203,7 @@ void RenderApplication::recreateSwapchain() {
   const auto framesInFlight = executor_->framesInFlight();
   executor_.reset();
 
-  swapchain_->recreate();
+  swapchain_->recreate({window_->width(), window_->height()});
 
   executor_ = std::make_unique<RenderExecutor>(*device_, *swapchain_,
                                                *command_pool_, framesInFlight);

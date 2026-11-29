@@ -53,7 +53,7 @@ void ComputeApplication::initVulkan() {
 
   Logger::init();
   configure();
-  ctx.instance.surfaceIntegration = core::SurfaceIntegration::None;
+  ctx.instance.presentation = false;
   ctx.commandPool.queueRole = core::CommandQueueRole::Compute;
 
   if (!ctx.isValid()) {

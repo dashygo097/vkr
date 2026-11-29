@@ -1,0 +1,167 @@
+#include "vkr/exec/render/app.hh"
+#include "vkr/exec/render/passes/raster.hh"
+#include "vkr/scene/geometry/vbos.hh"
+#include <android/log.h>
+#include <android/native_activity.h>
+#include <atomic>
+#include <exception>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+
+namespace {
+
+using vkr::exec::RasterPassDesc;
+using vkr::exec::RenderAppDesc;
+using vkr::res::ShaderModuleDesc;
+using vkr::scene::Vertex2D;
+
+constexpr auto vertexShader = R"glsl(#version 450
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec3 color;
+layout(location = 0) out vec3 vertexColor;
+
+void main() {
+    gl_Position = vec4(position, 0.0, 1.0);
+    vertexColor = color;
+}
+)glsl";
+
+constexpr auto fragmentShader = R"glsl(#version 450
+layout(location = 0) in vec3 vertexColor;
+layout(location = 0) out vec4 fragColor;
+
+void main() {
+    fragColor = vec4(vertexColor, 1.0);
+}
+)glsl";
+
+class TriangleApp final : public vkr::exec::RenderApplication {
+public:
+  TriangleApp(ANativeWindow &nativeWindow, std::filesystem::path dataPath,
+              const std::atomic_bool &stopRequested)
+      : native_window_(nativeWindow), data_path_(std::move(dataPath)),
+        stop_requested_(stopRequested) {}
+
+private:
+  void configure() override {
+    const auto width = ANativeWindow_getWidth(&native_window_);
+    const auto height = ANativeWindow_getHeight(&native_window_);
+    if (width <= 0 || height <= 0) {
+      throw std::runtime_error("Android window has no drawable size");
+    }
+
+    ctx = RenderAppDesc::windowed("android_triangle", "Android Triangle",
+                                  static_cast<uint32_t>(width),
+                                  static_cast<uint32_t>(height));
+    ctx.window.nativeWindow = std::ref(native_window_);
+    ctx.instance.apiVersion = VK_API_VERSION_1_3;
+    ctx.asset.appRoot = data_path_.string();
+    ctx.asset.userRoot = ctx.asset.appRoot;
+  }
+
+  void createResources() override {
+    scene().createMesh<Vertex2D>("triangle",
+                                 {{{0.0f, -0.60f}, {1.0f, 0.15f, 0.25f}},
+                                  {{0.62f, 0.48f}, {0.15f, 0.95f, 0.45f}},
+                                  {{-0.62f, 0.48f}, {0.24f, 0.42f, 1.0f}}},
+                                 {0, 1, 2});
+  }
+
+  void buildGraph() override {
+    RasterPassDesc desc{};
+    desc.target = vkr::pipe::OffscreenTargetDesc::sampledColorOnly(
+        swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
+    desc.clearColor(0.025f, 0.035f, 0.055f, 1.0f);
+    desc.pipeline = vkr::pipe::GraphicsPipelineDesc::mesh(
+        "triangle", Vertex2D::vertexInputDesc());
+    desc.pipeline.disableDepth()
+        .noCull()
+        .vertexShader(ShaderModuleDesc::vertexGlslSource(vertexShader))
+        .fragmentShader(ShaderModuleDesc::fragmentGlslSource(fragmentShader));
+
+    auto &triangle = graph().raster("triangle", std::move(desc));
+    triangle.mesh(scene().mesh("triangle"));
+    graph().present(triangle);
+  }
+
+  [[nodiscard]] auto shouldClose() const -> bool override {
+    return stop_requested_.load();
+  }
+
+  [[nodiscard]] auto snapshotPath() const -> std::filesystem::path override {
+    return data_path_ / "snapshot.toml";
+  }
+
+  ANativeWindow &native_window_;
+  std::filesystem::path data_path_;
+  const std::atomic_bool &stop_requested_;
+};
+
+class TriangleActivity {
+public:
+  explicit TriangleActivity(std::filesystem::path dataPath)
+      : data_path_(std::move(dataPath)) {}
+
+  ~TriangleActivity() { stopRendering(); }
+
+  void startRendering(ANativeWindow &window) {
+    stopRendering();
+    stop_requested_.store(false);
+    render_thread_ = std::thread([this, &window] {
+      try {
+        TriangleApp app{window, data_path_, stop_requested_};
+        app.run();
+      } catch (const std::exception &error) {
+        __android_log_write(ANDROID_LOG_ERROR, "android_triangle",
+                            error.what());
+      }
+    });
+  }
+
+  void stopRendering() {
+    stop_requested_.store(true);
+    if (render_thread_.joinable()) {
+      render_thread_.join();
+    }
+  }
+
+private:
+  std::filesystem::path data_path_;
+  std::atomic_bool stop_requested_{false};
+  std::thread render_thread_;
+};
+
+} // namespace
+
+extern "C" void ANativeActivity_onCreate(ANativeActivity *activity, void *,
+                                         size_t) {
+  try {
+    auto state = std::make_unique<TriangleActivity>(activity->internalDataPath);
+    activity->callbacks->onNativeWindowCreated = [](ANativeActivity *owner,
+                                                    ANativeWindow *window) {
+      try {
+        static_cast<TriangleActivity *>(owner->instance)
+            ->startRendering(*window);
+      } catch (const std::exception &error) {
+        __android_log_write(ANDROID_LOG_ERROR, "android_triangle",
+                            error.what());
+        ANativeActivity_finish(owner);
+      }
+    };
+    activity->callbacks->onNativeWindowDestroyed = [](ANativeActivity *owner,
+                                                      ANativeWindow *) {
+      static_cast<TriangleActivity *>(owner->instance)->stopRendering();
+    };
+    activity->callbacks->onDestroy = [](ANativeActivity *owner) {
+      delete static_cast<TriangleActivity *>(owner->instance);
+    };
+    activity->instance = state.release();
+  } catch (const std::exception &error) {
+    __android_log_write(ANDROID_LOG_ERROR, "android_triangle", error.what());
+    ANativeActivity_finish(activity);
+  }
+}

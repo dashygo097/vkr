@@ -65,7 +65,7 @@ void RenderExecutor::wait() {
   }
 }
 
-auto RenderExecutor::beginFrame() -> bool {
+auto RenderExecutor::beginFrame(uint64_t acquireTimeout) -> bool {
   ensureFrameInactive("beginFrame");
 
   if (pending_frames_.at(current_frame_)) {
@@ -78,7 +78,7 @@ auto RenderExecutor::beginFrame() -> bool {
   pipelines_.at(current_frame_).clear();
 
   uint32_t imageIndex = 0;
-  if (!acquireNextImage(imageIndex)) {
+  if (!acquireNextImage(imageIndex, acquireTimeout)) {
     return false;
   }
 
@@ -571,14 +571,23 @@ void RenderExecutor::ensureRecording(std::string_view op) const {
   }
 }
 
-auto RenderExecutor::acquireNextImage(uint32_t &imageIndex) -> bool {
-  VkResult result = vkAcquireNextImageKHR(
-      device_.device(), swapchain_.swapchain(), UINT64_MAX,
-      image_available_.at(current_frame_).semaphore(), VK_NULL_HANDLE,
-      &imageIndex);
+auto RenderExecutor::acquireNextImage(uint32_t &imageIndex, uint64_t timeout)
+    -> bool {
+  VkResult result =
+      vkAcquireNextImageKHR(device_.device(), swapchain_.swapchain(), timeout,
+                            image_available_.at(current_frame_).semaphore(),
+                            VK_NULL_HANDLE, &imageIndex);
 
   if (result == VK_ERROR_OUT_OF_DATE_KHR) {
     swapchain_out_of_date_ = true;
+    return false;
+  }
+
+  if (result == VK_ERROR_SURFACE_LOST_KHR) {
+    surface_lost_ = true;
+    return false;
+  }
+  if (result == VK_NOT_READY || result == VK_TIMEOUT) {
     return false;
   }
 
@@ -640,6 +649,10 @@ void RenderExecutor::present(uint32_t imageIndex) {
 
   if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
     swapchain_out_of_date_ = true;
+    return;
+  }
+  if (result == VK_ERROR_SURFACE_LOST_KHR) {
+    surface_lost_ = true;
     return;
   }
 

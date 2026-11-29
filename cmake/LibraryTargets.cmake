@@ -7,45 +7,39 @@ target_precompile_headers(vkr PRIVATE
   $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/include/vkr/pch.hh>
 )
 
-target_include_directories(vkr PUBLIC 
+target_include_directories(vkr PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
-# Vulkan
-target_link_libraries(vkr PUBLIC Vulkan::Vulkan Vulkan::shaderc_combined)
+target_link_libraries(vkr
+  PUBLIC
+    "$<BUILD_INTERFACE:Vulkan::Headers>"
+    Vulkan::Vulkan
+    shaderc_combined
+    ${VKR_WINDOW_LIBRARY}
+    ${VKR_PLATFORM_LINK_LIBRARIES}
+    glm::glm-header-only
+    tinyobjloader
+    stb
+    tomlplusplus::tomlplusplus
+    spdlog::spdlog
+    ImGuiColorTextEdit
+    imguizmo
+    imgui
+)
+target_compile_definitions(vkr PUBLIC VKR_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
 
 if(HAS_SLANG)
   target_link_libraries(vkr PUBLIC slang::slang)
   target_compile_definitions(vkr PUBLIC VKR_HAS_SLANG=1)
 endif()
 
-if(VKR_USE_SYSTEM_SHADERC_DEPS)
-  target_link_libraries(vkr PUBLIC
-    SPIRV-Tools-opt
-    SPIRV-Tools-static
-    glslang::glslang
-    glslang::SPIRV
-  )
-
-endif()
-
-# Bundled dependencies
-target_compile_definitions(vkr PUBLIC VKR_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
-target_link_libraries(vkr PUBLIC glm::glm-header-only)
-target_link_libraries(vkr PUBLIC tinyobjloader)
-target_link_libraries(vkr PUBLIC stb)
-target_link_libraries(vkr PUBLIC tomlplusplus::tomlplusplus)
-target_link_libraries(vkr PUBLIC spdlog::spdlog)
-target_link_libraries(vkr PUBLIC imgui)
-target_link_libraries(vkr PUBLIC ImGuiColorTextEdit)
-target_link_libraries(vkr PUBLIC imguizmo)
-
-target_link_libraries(vkr PUBLIC ${VKR_WINDOW_LIBRARY} ${VKR_PLATFORM_LINK_LIBRARIES})
-
 set_target_properties(vkr PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+  WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
 
 set(VKR_BUNDLED_WINDOW_TARGETS)
@@ -58,7 +52,7 @@ if(WINDOW_BACKEND STREQUAL "GLFW")
 endif()
 install(TARGETS
   vkr ${VKR_BUNDLED_WINDOW_TARGETS} glm-header-only tinyobjloader stb tomlplusplus_tomlplusplus
-  spdlog imgui ImGuiColorTextEdit imguizmo
+  spdlog imgui ImGuiColorTextEdit imguizmo shaderc_combined
   EXPORT vkrTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -72,6 +66,7 @@ install(DIRECTORY
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glm/glm"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/spdlog/include/spdlog"
   "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/tomlplusplus/include/toml++"
+  "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/shaderc/libshaderc/include/shaderc"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
   FILES_MATCHING
     PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inl"
@@ -106,9 +101,10 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuizmo/src/"
 )
 
 foreach(dependency ${VKR_BUNDLED_WINDOW_TARGETS} glm imgui ImGuiColorTextEdit ImGuizmo stb
-                   tinyobjloader spdlog tomlplusplus)
-  file(GLOB dependency_licenses
+                   tinyobjloader spdlog tomlplusplus shaderc glslang SPIRV-Headers SPIRV-Tools)
+  file(GLOB dependency_licenses LIST_DIRECTORIES FALSE
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/LICENSE*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/LICENSES/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/copying.txt"
   )
   install(FILES ${dependency_licenses}
@@ -121,26 +117,18 @@ install(FILES
 )
 
 include(CMakePackageConfigHelpers)
-configure_package_config_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vkrConfig.cmake.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/vkrConfig.cmake"
-  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/vkr"
-)
 write_basic_package_version_file(
   "${CMAKE_CURRENT_BINARY_DIR}/vkrConfigVersion.cmake"
   VERSION "${PROJECT_VERSION}"
   COMPATIBILITY ExactVersion
 )
 install(EXPORT vkrTargets
-  FILE vkrTargets.cmake
+  FILE vkrConfig.cmake
   NAMESPACE vkr::
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/vkr"
 )
 install(FILES
-  "${CMAKE_CURRENT_BINARY_DIR}/vkrConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/vkrConfigVersion.cmake"
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.cmake"
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform.cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VkApp.cmake"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerSetup.cmake"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/vkr"

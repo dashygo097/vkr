@@ -7,25 +7,11 @@
 
 namespace vkr::core {
 
-enum class SurfaceIntegration {
-  None,
-  GLFW,
-  SDL,
-};
-
-#ifdef VKR_WINDOW_BACKEND_SDL3
-inline constexpr auto defaultSurfaceIntegration = SurfaceIntegration::SDL;
-
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
-inline constexpr auto defaultSurfaceIntegration = SurfaceIntegration::GLFW;
-
-#endif
-
 struct InstanceDesc {
   std::string name{};
   uint32_t version{VK_MAKE_VERSION(1, 0, 0)};
   uint32_t apiVersion{VK_API_VERSION_1_4};
-  SurfaceIntegration surfaceIntegration{SurfaceIntegration::None};
+  bool presentation{false};
   std::vector<std::string> requiredExtensions{};
   std::vector<std::string> optionalExtensions{};
 
@@ -70,10 +56,6 @@ public:
     return enabled_layers_;
   }
 
-  [[nodiscard]] auto surfaceIntegration() const noexcept -> SurfaceIntegration {
-    return surface_integration_;
-  }
-
   [[nodiscard]] auto hasExtension(const std::string &extension) const noexcept
       -> bool;
   [[nodiscard]] auto hasLayer(const std::string &layer) const noexcept -> bool;
@@ -84,7 +66,6 @@ public:
 
 private:
   // components
-  SurfaceIntegration surface_integration_{SurfaceIntegration::None};
   uint32_t api_version_{0};
   VkInstance vk_instance_{VK_NULL_HANDLE};
   std::vector<VkExtensionProperties> available_extensions_{};
@@ -92,9 +73,7 @@ private:
   std::vector<std::string> enabled_extensions_{};
   std::vector<std::string> enabled_layers_{};
 
-#ifndef NDEBUG
   std::unique_ptr<DebugMessenger> debug_messenger_;
-#endif
 
   void querySupport();
   void resolveExtensions(const InstanceDesc &desc);

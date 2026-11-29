@@ -5,13 +5,64 @@
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <SDL3/SDL.h>
 #include <utility>
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <android/native_window.h>
+
 #endif
 
 namespace vkr::core {
 
+#if defined(VKR_WINDOW_BACKEND_SDL3) || defined(VKR_WINDOW_BACKEND_GLFW)
 std::unordered_map<NativeWindow *, Window *> Window::windows_{};
+#endif
 
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+Window::Window(NativeWindow &window, uint32_t width, uint32_t height)
+    : window_(std::ref(window)), width_(width), height_(height) {
+  ANativeWindow_acquire(&window);
+}
+
+Window::~Window() {
+  if (window_) {
+    ANativeWindow_release(nativeWindow());
+  }
+}
+
+void Window::update(const WindowDesc &desc) {
+  if (window_) {
+    VKR_CORE_ERROR("Window is already initialized");
+  }
+  if (!desc.isValid()) {
+    VKR_CORE_ERROR(
+        "Android requires a native window and positive pixel dimensions");
+  }
+
+  window_ = desc.nativeWindow;
+  ANativeWindow_acquire(nativeWindow());
+  width_ = desc.width;
+  height_ = desc.height;
+}
+
+auto Window::resize(uint32_t width, uint32_t height) noexcept -> bool {
+  const bool resized = width_ != width || height_ != height;
+  width_ = width;
+  height_ = height;
+  framebuffer_resized_ |= resized;
+  return resized;
+}
+
+auto Window::shouldClose() const -> bool {
+  return !window_ || close_requested_;
+}
+
+void Window::requestClose() const { close_requested_ = true; }
+
+// Android dispatches events through the host. Query the current pixel size
+// here.
+void Window::pollEvents() const { updateFramebufferSize(); }
+
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
 void Window::update(const WindowDesc &desc) {
   if (window_) {
     VKR_CORE_ERROR("Window is already initialized");
@@ -233,6 +284,10 @@ void Window::waitUntilDrawable() {
     dispatchEvent(event);
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
     glfwWaitEvents();
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    VKR_CORE_ERROR("The Android native window has no drawable surface");
+
 #endif
     updateFramebufferSize();
   }
@@ -250,14 +305,16 @@ void Window::restore(const WindowSnapshot &snapshot) {
     return;
   }
 
-  const auto width = static_cast<int>(snapshot.width);
-  const auto height = static_cast<int>(snapshot.height);
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  if (!SDL_SetWindowSize(window_, width, height)) {
+  if (!SDL_SetWindowSize(window_, static_cast<int>(snapshot.width),
+                         static_cast<int>(snapshot.height))) {
     VKR_CORE_WARN("Failed to restore SDL window size: {}", SDL_GetError());
   }
+
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-  glfwSetWindowSize(window_, width, height);
+  glfwSetWindowSize(window_, static_cast<int>(snapshot.width),
+                    static_cast<int>(snapshot.height));
+
 #endif
   updateFramebufferSize();
 }
@@ -266,20 +323,31 @@ auto Window::snapshot() const -> WindowSnapshot {
   if (!window_) {
     return {};
   }
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+  return {width_, height_};
+
+#else
   int width = 0;
   int height = 0;
+
 #ifdef VKR_WINDOW_BACKEND_SDL3
   if (!SDL_GetWindowSize(window_, &width, &height)) {
     VKR_CORE_ERROR("Failed to query SDL window size: {}", SDL_GetError());
   }
+
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
   glfwGetWindowSize(window_, &width, &height);
+
 #endif
   return {static_cast<uint32_t>(std::max(width, 0)),
           static_cast<uint32_t>(std::max(height, 0))};
+#endif
 }
 
-void Window::updateFramebufferSize() {
+void Window::updateFramebufferSize() const {
+  if (!window_) {
+    return;
+  }
   int width = 0;
   int height = 0;
 #ifdef VKR_WINDOW_BACKEND_SDL3
@@ -287,9 +355,16 @@ void Window::updateFramebufferSize() {
       !SDL_GetWindowSizeInPixels(window_, &width, &height)) {
     VKR_CORE_ERROR("Failed to query SDL framebuffer size: {}", SDL_GetError());
   }
+
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
   glfwGetFramebufferSize(window_, &width, &height);
+
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+  width = ANativeWindow_getWidth(nativeWindow());
+  height = ANativeWindow_getHeight(nativeWindow());
+
 #endif
+
   const auto framebufferWidth = static_cast<uint32_t>(std::max(width, 0));
   const auto framebufferHeight = static_cast<uint32_t>(std::max(height, 0));
   framebuffer_resized_ |=

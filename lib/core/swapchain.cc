@@ -36,7 +36,7 @@ auto chooseSwapPresentMode(
   return VK_PRESENT_MODE_FIFO_KHR;
 }
 
-auto chooseSwapExtent(const Window &window,
+auto chooseSwapExtent(VkExtent2D requestedExtent,
                       const VkSurfaceCapabilitiesKHR &capabilities)
     -> VkExtent2D {
   if (capabilities.currentExtent.width !=
@@ -45,9 +45,9 @@ auto chooseSwapExtent(const Window &window,
   }
 
   return {
-      std::clamp(window.width(), capabilities.minImageExtent.width,
+      std::clamp(requestedExtent.width, capabilities.minImageExtent.width,
                  capabilities.maxImageExtent.width),
-      std::clamp(window.height(), capabilities.minImageExtent.height,
+      std::clamp(requestedExtent.height, capabilities.minImageExtent.height,
                  capabilities.maxImageExtent.height),
   };
 }
@@ -67,31 +67,30 @@ auto chooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported)
 
 } // namespace
 
-Swapchain::Swapchain(const Window &window, const Surface &surface,
-                     const Device &device)
-    : window_(window), surface_(surface), device_(device) {}
+Swapchain::Swapchain(const Surface &surface, const Device &device)
+    : surface_(surface), device_(device) {}
 
 Swapchain::~Swapchain() { destroy(); }
 
-void Swapchain::update(const SwapchainDesc &desc) {
+void Swapchain::update(const SwapchainDesc &desc, VkExtent2D extent) {
   if (!desc.isValid()) {
     VKR_CORE_ERROR("Invalid swapchain descriptor");
   }
   desc_ = desc;
   if (vk_swapchain_ == VK_NULL_HANDLE) {
-    create();
+    create(extent);
   } else {
-    recreate();
+    recreate(extent);
   }
 }
 
-void Swapchain::recreate() {
+void Swapchain::recreate(VkExtent2D extent) {
   VKR_CORE_INFO("Recreating swapchain...");
   destroy();
-  create();
+  create(extent);
 }
 
-void Swapchain::create() {
+void Swapchain::create(VkExtent2D requestedExtent) {
   if (!desc_.isValid()) {
     VKR_CORE_ERROR("Invalid swapchain descriptor");
   }
@@ -150,7 +149,7 @@ void Swapchain::create() {
   const auto surfaceFormat = chooseSwapSurfaceFormat(formats);
   const auto presentMode =
       chooseSwapPresentMode(presentModes, desc_.presentMode);
-  const auto extent = chooseSwapExtent(window_, capabilities);
+  const auto extent = chooseSwapExtent(requestedExtent, capabilities);
   if (extent.width == 0 || extent.height == 0) {
     VKR_CORE_ERROR("Cannot create a swapchain for a zero-sized framebuffer");
   }

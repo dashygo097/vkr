@@ -54,7 +54,6 @@ struct RenderAppDesc {
     desc.instance = {
         .name = std::move(appName),
         .version = VK_MAKE_VERSION(1, 0, 0),
-        .surfaceIntegration = core::defaultSurfaceIntegration,
     };
     desc.framesInFlight = framesInFlight;
     return desc;

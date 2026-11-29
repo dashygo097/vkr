@@ -210,14 +210,53 @@ auto InputTracer::validKey(int key) noexcept -> bool {
 }
 
 auto InputTracer::validMouseButton(int button) noexcept -> bool {
-#ifdef VKR_WINDOW_BACKEND_SDL3
-  return button > 0 && static_cast<size_t>(button) < MouseButtonCount;
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#ifdef VKR_WINDOW_BACKEND_GLFW
   return button >= 0 && static_cast<size_t>(button) < MouseButtonCount;
+#else
+  return button > 0 && static_cast<size_t>(button) < MouseButtonCount;
 #endif
 }
 
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+void InputTracer::processEvent(const AInputEvent &event) {
+  switch (AInputEvent_getType(&event)) {
+  case AINPUT_EVENT_TYPE_KEY: {
+    const auto action = AKeyEvent_getAction(&event);
+    if (action == AKEY_EVENT_ACTION_DOWN || action == AKEY_EVENT_ACTION_UP) {
+      handleKey(AKeyEvent_getKeyCode(&event), action == AKEY_EVENT_ACTION_DOWN);
+    }
+    break;
+  }
+  case AINPUT_EVENT_TYPE_MOTION: {
+    if (AMotionEvent_getPointerCount(&event) == 0) {
+      break;
+    }
+    handleCursorPosition(AMotionEvent_getX(&event, 0),
+                         AMotionEvent_getY(&event, 0));
+    const auto action =
+        AMotionEvent_getAction(&event) & AMOTION_EVENT_ACTION_MASK;
+    if (action == AMOTION_EVENT_ACTION_SCROLL) {
+      handleScroll(
+          AMotionEvent_getAxisValue(&event, AMOTION_EVENT_AXIS_HSCROLL, 0),
+          AMotionEvent_getAxisValue(&event, AMOTION_EVENT_AXIS_VSCROLL, 0));
+    }
+    const auto tool = AMotionEvent_getToolType(&event, 0);
+    if (tool == AMOTION_EVENT_TOOL_TYPE_MOUSE) {
+      handleMouseButton(mouseButton::left,
+                        action != AMOTION_EVENT_ACTION_CANCEL &&
+                            (AMotionEvent_getButtonState(&event) &
+                             AMOTION_EVENT_BUTTON_PRIMARY) != 0);
+    } else if (action == AMOTION_EVENT_ACTION_DOWN) {
+      handleMouseButton(mouseButton::left, true);
+    } else if (action == AMOTION_EVENT_ACTION_UP ||
+               action == AMOTION_EVENT_ACTION_CANCEL) {
+      handleMouseButton(mouseButton::left, false);
+    }
+    break;
+  }
+  }
+}
+#elif defined(VKR_WINDOW_BACKEND_SDL3)
 void InputTracer::processEvent(const SDL_Event &event) {
   switch (event.type) {
   case SDL_EVENT_KEY_DOWN:

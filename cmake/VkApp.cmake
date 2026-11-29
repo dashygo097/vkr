@@ -64,9 +64,13 @@ function(add_vk_app TARGET_NAME)
   endif()
 
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CompilerSetup.cmake")
-  vkr_add_platform_app(${TARGET_NAME} "${vkr_WINDOW_BACKEND}"
-    ${VK_APP_SOURCES} ${VK_APP_HEADERS}
-  )
+
+  if(ANDROID AND CMAKE_CROSSCOMPILING AND WINDOW_BACKEND STREQUAL "SDL3")
+    add_library(${TARGET_NAME} SHARED ${VK_APP_SOURCES} ${VK_APP_HEADERS})
+    target_compile_definitions(${TARGET_NAME} PRIVATE VKR_SDL_ACTIVITY=1)
+  else()
+    add_executable(${TARGET_NAME} ${VK_APP_SOURCES} ${VK_APP_HEADERS})
+  endif()
   target_link_libraries(${TARGET_NAME} PRIVATE vkr::vkr ${VK_APP_LIBRARIES})
 
   if(VK_APP_INCLUDE_DIRS)
@@ -114,6 +118,18 @@ function(add_vk_app TARGET_NAME)
       LIBRARY_OUTPUT_DIRECTORY_${config_type_upper} "${app_output_dir}"
     )
   endforeach()
+
+  if(WIN32)
+    get_target_property(vkr_library_type vkr::vkr TYPE)
+    if(vkr_library_type STREQUAL "SHARED_LIBRARY")
+      add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "$<TARGET_RUNTIME_DLLS:${TARGET_NAME}>" "$<TARGET_FILE_DIR:${TARGET_NAME}>"
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+      )
+    endif()
+  endif()
 
   set(app_asset_dir_explicit FALSE)
   if(VK_APP_ASSET_DIR)

@@ -5,13 +5,11 @@
 
 #elif defined(VKR_WINDOW_BACKEND_SDL3)
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <SDL3/SDL_vulkan.h>
 
-#ifndef VKR_SDL_ACTIVITY
-#define SDL_MAIN_HANDLED
-#endif
-
-#include <SDL3/SDL_main.h>
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <vulkan/vulkan_android.h>
 #endif
 
 #include <cstdlib>
@@ -87,10 +85,10 @@ struct SurfaceProbe {
 
   ~SurfaceProbe() {
     if (surface != VK_NULL_HANDLE) {
-#ifdef VKR_WINDOW_BACKEND_GLFW
-      vkDestroySurfaceKHR(instance, surface, nullptr);
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#ifdef VKR_WINDOW_BACKEND_SDL3
       SDL_Vulkan_DestroySurface(instance, surface, nullptr);
+#else
+      vkDestroySurfaceKHR(instance, surface, nullptr);
 #endif
     }
     if (instance != VK_NULL_HANDLE) {
@@ -113,7 +111,11 @@ struct SurfaceProbe {
 #endif
   }
 
-  void open() {
+  void open(
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+      ANativeWindow &nativeWindow
+#endif
+  ) {
     const char *const *extensions = nullptr;
     uint32_t extensionCount = 0;
 #ifdef VKR_WINDOW_BACKEND_GLFW
@@ -130,7 +132,7 @@ struct SurfaceProbe {
     }
     extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
 #elif defined(VKR_WINDOW_BACKEND_SDL3)
-#ifndef VKR_SDL_ACTIVITY
+#ifdef SDL_MAIN_HANDLED
     SDL_SetMainReady();
 #endif
     videoInitialized = SDL_InitSubSystem(SDL_INIT_VIDEO);
@@ -145,6 +147,11 @@ struct SurfaceProbe {
           std::string("failed to create an SDL3 window: ") + SDL_GetError());
     }
     extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    constexpr const char *androidExtensions[] = {
+        VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+    extensions = androidExtensions;
+    extensionCount = 2;
 #endif
     if (!extensions || extensionCount == 0) {
       throw std::runtime_error(
@@ -165,16 +172,36 @@ struct SurfaceProbe {
           std::string("failed to create an SDL3 Vulkan surface: ") +
           SDL_GetError());
     }
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    const auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
+        vkGetInstanceProcAddr(instance, "vkCreateAndroidSurfaceKHR"));
+    VkAndroidSurfaceCreateInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+    info.window = &nativeWindow;
+    if (!create || create(instance, &info, nullptr, &surface) != VK_SUCCESS) {
+      throw std::runtime_error("failed to create an Android Vulkan surface");
+    }
 #endif
   }
 };
 
 } // namespace
 
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+extern "C" auto vkr_check_surface_support(ANativeWindow *window) -> int {
+#else
 auto main(int, char **) -> int {
+#endif
   try {
     SurfaceProbe probe;
+#ifdef VKR_WINDOW_BACKEND_ANDROID
+    if (!window) {
+      throw std::invalid_argument("the surface probe requires a native window");
+    }
+    probe.open(*window);
+#else
     probe.open();
+#endif
     const auto surface = probe.surface;
     const auto devices = vktool::physicalDevices(probe.instance);
 

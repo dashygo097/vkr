@@ -14,6 +14,8 @@
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
 #include <imgui_impl_glfw.h>
 
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#include <imgui_impl_android.h>
 #endif
 
 #include <imgui_impl_vulkan.h>
@@ -48,7 +50,8 @@ UI::UI(const core::Window &window, const core::Instance &instance,
        const util::AssetSystem &assetSystem, scene::Camera &camera,
        const util::InputTracer &input, util::Timer &timer)
     : window_(window), instance_(instance), device_(device), scene_(scene),
-      asset_system_(assetSystem), camera_(camera), input_(input), timer_(timer) {}
+      asset_system_(assetSystem), camera_(camera), input_(input),
+      timer_(timer) {}
 
 UI::~UI() { destroy(); }
 
@@ -179,6 +182,11 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
       VKR_UI_ERROR("Failed to initialize the ImGui GLFW backend");
     }
     platform_initialized_ = true;
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    if (!ImGui_ImplAndroid_Init(window_.nativeWindow())) {
+      VKR_UI_ERROR("Failed to initialize the ImGui Android backend");
+    }
+    platform_initialized_ = true;
 #endif
 
     const auto format = static_cast<vk::Format>(colorFormat);
@@ -246,6 +254,8 @@ void UI::shutdownRenderer() noexcept {
     ImGui_ImplSDL3_Shutdown();
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
     ImGui_ImplGlfw_Shutdown();
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+    ImGui_ImplAndroid_Shutdown();
 #endif
     platform_initialized_ = false;
   }
@@ -331,6 +341,8 @@ void UI::beginFrame() {
   ImGui_ImplSDL3_NewFrame();
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
   ImGui_ImplGlfw_NewFrame();
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+  ImGui_ImplAndroid_NewFrame();
 #endif
   updateTheme();
   const bool hadPopup = ImGui::IsPopupOpen(nullptr, anyPopup);
@@ -727,6 +739,8 @@ void UI::updateTheme() {
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
   const float reportedScale =
       ImGui_ImplGlfw_GetContentScaleForWindow(window_.nativeWindow());
+#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+  constexpr float reportedScale = 1.0f;
 #endif
   const float dpiScale = std::isfinite(reportedScale) && reportedScale > 0.0f
                              ? reportedScale

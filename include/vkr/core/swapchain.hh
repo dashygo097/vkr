@@ -2,7 +2,6 @@
 
 #include "vkr/core/device.hh"
 #include "vkr/core/surface.hh"
-#include "vkr/core/window.hh"
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -29,8 +28,7 @@ struct SwapchainDesc {
 
 class Swapchain {
 public:
-  explicit Swapchain(const Window &window, const Surface &surface,
-                     const Device &device);
+  explicit Swapchain(const Surface &surface, const Device &device);
   ~Swapchain();
 
   Swapchain(const Swapchain &) = delete;
@@ -70,12 +68,11 @@ public:
     return present_mode_;
   }
 
-  void update(const SwapchainDesc &desc);
-  void recreate();
+  void update(const SwapchainDesc &desc, VkExtent2D extent);
+  void recreate(VkExtent2D extent);
 
 private:
   // dependencies
-  const Window &window_;
   const Surface &surface_;
   const Device &device_;
 
@@ -89,7 +86,7 @@ private:
   std::vector<VkImage> images_{};
   VkPresentModeKHR present_mode_{VK_PRESENT_MODE_MAX_ENUM_KHR};
 
-  void create();
+  void create(VkExtent2D requestedExtent);
   void destroy();
 };
 
