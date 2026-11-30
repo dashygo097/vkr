@@ -2,7 +2,7 @@ plugins {
     id("com.android.application") version "9.5.0"
 }
 
-val sampleBuild = file("../../build/android_triangle")
+val sampleBuild = rootProject.file("../../build/android_triangle")
 layout.buildDirectory.set(sampleBuild.resolve("app"))
 
 android {
@@ -32,7 +32,7 @@ android {
     }
 
     externalNativeBuild.cmake {
-        path = file("../../CMakeLists.txt")
+        path = rootProject.file("../../CMakeLists.txt")
         version = "3.31.6"
         buildStagingDirectory = sampleBuild.resolve("native")
     }

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "android_triangle"
+include("app")
