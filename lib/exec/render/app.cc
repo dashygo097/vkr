@@ -19,7 +19,6 @@ void RenderApplication::run() {
 }
 
 void RenderApplication::initVulkan() {
-  Logger::init();
   configure();
   ctx.instance.presentation = true;
   ctx.commandPool.queueRole = core::CommandQueueRole::Graphics;

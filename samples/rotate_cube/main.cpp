@@ -28,8 +28,6 @@ struct CubeVertex {
 constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
 auto main(int, char **) -> int {
-  vkr::Logger::init();
-
   // window
   WindowDesc windowDesc{};
   windowDesc.title = "rotate_cube";

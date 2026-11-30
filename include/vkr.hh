@@ -54,6 +54,11 @@
 #include <exception>
 #include <iostream>
 
+// namespace
+namespace vkr {
+void init() { Logger::init(); }
+} // namespace vkr
+
 // macros
 #define VKR_APP_RUN(Application)                                               \
   auto main(int, char **) -> int {                                             \

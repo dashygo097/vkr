@@ -13,8 +13,6 @@ using namespace vkr::exec;
 using namespace vkr::res;
 
 auto main(int, char **) -> int {
-  vkr::Logger::init();
-
   // instance
   InstanceDesc instDesc{};
   instDesc.name = "softmax";

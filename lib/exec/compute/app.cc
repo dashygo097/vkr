@@ -51,7 +51,6 @@ void ComputeApplication::initVulkan() {
     VKR_EXEC_ERROR("ComputeApplication has already been initialized");
   }
 
-  Logger::init();
   configure();
   ctx.instance.presentation = false;
   ctx.commandPool.queueRole = core::CommandQueueRole::Compute;
