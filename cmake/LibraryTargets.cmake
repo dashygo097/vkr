@@ -12,6 +12,12 @@ target_include_directories(vkr PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
+if(WINDOW_BACKEND STREQUAL "SDL3" AND TARGET SDL3::Headers)
+  target_include_directories(vkr SYSTEM PUBLIC
+    "$<TARGET_PROPERTY:SDL3::Headers,INTERFACE_INCLUDE_DIRECTORIES>"
+  )
+endif()
+
 target_link_libraries(vkr
   PUBLIC
     "$<BUILD_INTERFACE:Vulkan::Headers>"
@@ -42,17 +48,17 @@ set_target_properties(vkr PROPERTIES
   WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
 
-set(VKR_BUNDLED_WINDOW_TARGETS)
-if(WINDOW_BACKEND STREQUAL "GLFW")
-  list(APPEND VKR_BUNDLED_WINDOW_TARGETS glfw)
-  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glfw/include/GLFW"
-    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
-    FILES_MATCHING PATTERN "*.h"
-  )
-endif()
 install(TARGETS
-  vkr ${VKR_BUNDLED_WINDOW_TARGETS} glm-header-only tinyobjloader stb tomlplusplus_tomlplusplus
-  spdlog imgui ImGuiColorTextEdit imguizmo shaderc_combined
+  vkr
+  glm-header-only
+  tinyobjloader
+  stb
+  tomlplusplus_tomlplusplus
+  spdlog
+  imgui
+  ImGuiColorTextEdit
+  imguizmo
+  shaderc_combined
   EXPORT vkrTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -100,8 +106,20 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuizmo/src/"
   FILES_MATCHING PATTERN "*.h"
 )
 
-foreach(dependency ${VKR_BUNDLED_WINDOW_TARGETS} glm imgui ImGuiColorTextEdit ImGuizmo stb
-                   tinyobjloader spdlog tomlplusplus shaderc glslang SPIRV-Headers SPIRV-Tools)
+foreach(dependency
+  glm
+  imgui
+  ImGuiColorTextEdit
+  ImGuizmo
+  stb
+  tinyobjloader
+  spdlog
+  tomlplusplus
+  shaderc
+  glslang
+  SPIRV-Headers
+  SPIRV-Tools
+)
   file(GLOB dependency_licenses LIST_DIRECTORIES FALSE
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/LICENSE*"
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/${dependency}/LICENSES/*"
