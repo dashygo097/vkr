@@ -41,6 +41,8 @@ struct ProfileReport {
   void log() const;
 };
 
+struct ProfileScope;
+
 class Profiler {
 public:
   Profiler(const core::Device &device, const core::CommandPool &commandPool,
@@ -66,12 +68,6 @@ public:
   }
 
 private:
-  struct Scope {
-    std::string name{};
-    uint32_t beginQuery{0};
-    uint32_t endQuery{0};
-  };
-
   // dependencies
   const core::Device &device_;
   const core::CommandPool &command_pool_;
@@ -79,7 +75,7 @@ private:
   // components
   ProfilerDesc desc_{};
   VkQueryPool query_pool_{VK_NULL_HANDLE};
-  std::vector<Scope> scopes_{};
+  std::vector<ProfileScope> scopes_;
 
   // states
   std::vector<size_t> scope_stack_{};

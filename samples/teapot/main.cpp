@@ -70,7 +70,7 @@ private:
     auto &postProcessPass =
         graph().fullscreen("postprocess", std::move(postDesc));
     postProcessPass.sample(rasterPass, 1, 0);
-    graph().present(postProcessPass);
+    present(postProcessPass);
   }
 
   void onDraw() override {

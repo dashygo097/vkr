@@ -11,12 +11,6 @@ class OffscreenTarget;
 
 namespace vkr::exec {
 
-class PresentCapability {
-public:
-  virtual ~PresentCapability() = default;
-  virtual void present() = 0;
-};
-
 class GraphicsPipelineCapability {
 public:
   virtual ~GraphicsPipelineCapability() = default;

@@ -15,7 +15,7 @@ class ExecGraphPanel final : public UiComponent {
 public:
   ExecGraphPanel(const Selection &selection,
                  std::function<void(Selection)> onSelect);
-  void attachGraph(const exec::Graph &graph);
+  void attachGraph(const exec::Graph &graph, const exec::Pass &output);
   void detachGraph() noexcept;
 
 private:

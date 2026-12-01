@@ -232,7 +232,7 @@ private:
     bindChannels(bufferD, 3, {0, 1, 2});
     bindChannels(imagePass, std::nullopt, {0, 1, 2, 3});
 
-    graph().present(imagePass);
+    present(imagePass);
     for (const auto &pass : graph().passes()) {
       const auto capability =
           pass.get().capability<GraphicsPipelineCapability>();

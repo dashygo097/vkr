@@ -1,5 +1,5 @@
-#include "vkr/exec/render/app.hh"
-#include "vkr/exec/render/passes/raster.hh"
+#include "vkr/exec/apps/render.hh"
+#include "vkr/exec/passes/raster.hh"
 #include "vkr/scene/geometry/vbos.hh"
 #include <android/log.h>
 #include <android/native_activity.h>
@@ -85,7 +85,7 @@ private:
 
     auto &triangle = graph().raster("triangle", std::move(desc));
     triangle.mesh(scene().mesh("triangle"));
-    graph().present(triangle);
+    present(triangle);
   }
 
   [[nodiscard]] auto shouldClose() const -> bool override {

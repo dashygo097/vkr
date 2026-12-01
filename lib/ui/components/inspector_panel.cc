@@ -30,14 +30,17 @@ void InspectorPanel::createPreview(VkFormat colorFormat,
 
 void InspectorPanel::destroyPreview() noexcept { texture_preview_.reset(); }
 
-void InspectorPanel::bindGraph(const exec::Graph &graph) {
+void InspectorPanel::bindGraph(const exec::Graph &graph,
+                               const exec::Pass &output) {
   inspected_pass_.reset();
   graph_ = graph;
+  output_name_ = output.name();
 }
 
 void InspectorPanel::unbindGraph() noexcept {
   inspected_pass_.reset();
   graph_.reset();
+  output_name_ = {};
 }
 
 void InspectorPanel::prepare(uint32_t frameIndex,
@@ -257,7 +260,7 @@ void InspectorPanel::renderSelectedPass() {
         *pass,
         pass->get().capability<exec::GraphicsPipelineCapability>(),
         pass->get().capability<exec::RenderTargetCapability>(),
-        pass->get().capability<exec::PresentCapability>().has_value(),
+        pass->get().name() == output_name_,
         graph_->get().dependencies(pass->get()),
     };
   }
@@ -339,22 +342,9 @@ void InspectorPanel::renderSelectedPass() {
         ImGui::EndTable();
       }
     }
-    ImGui::SeparatorText("Declared reads");
-    if (pass.reads().empty()) {
-      ImGui::TextDisabled("None");
-    } else if (beginPropertyTable("##pass_reads")) {
-      for (size_t index = 0; index < pass.reads().size(); ++index) {
-        propertyRow("Read " + std::to_string(index + 1), pass.reads()[index]);
-      }
-      ImGui::EndTable();
-    }
-    ImGui::SeparatorText("Declared writes");
-    if (pass.writes().empty()) {
-      ImGui::TextDisabled("None");
-    } else if (beginPropertyTable("##pass_writes")) {
-      for (size_t index = 0; index < pass.writes().size(); ++index) {
-        propertyRow("Write " + std::to_string(index + 1), pass.writes()[index]);
-      }
+    if (beginPropertyTable("##pass_resource_access")) {
+      propertyRow("Declared reads", std::to_string(pass.resourceReadCount()));
+      propertyRow("Declared writes", std::to_string(pass.resourceWriteCount()));
       ImGui::EndTable();
     }
   }

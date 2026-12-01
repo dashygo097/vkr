@@ -29,7 +29,8 @@
 
 namespace vkr::exec {
 class RenderApplication;
-class RenderGraph;
+class Graph;
+class Pass;
 class UiPass;
 } // namespace vkr::exec
 
@@ -126,7 +127,8 @@ private:
   void destroy() noexcept;
   void configureRenderer(VkFormat colorFormat, uint32_t framesInFlight);
   void shutdownRenderer() noexcept;
-  void bindGraph(exec::RenderGraph &graph);
+  void bindGraph(exec::Graph &graph, const exec::Pass &source,
+                 const exec::Pass &output);
   void unbindGraph() noexcept;
   void beginFrame();
   void trackCamera();

@@ -118,7 +118,7 @@ private:
         graph().fullscreen("composite", std::move(compositeDesc));
     compositePass.sample(skyboxPass, 0, 0);
     compositePass.sample(cornellPass, 0, 1);
-    graph().present(compositePass);
+    present(compositePass);
   }
 
   void onDraw() override {

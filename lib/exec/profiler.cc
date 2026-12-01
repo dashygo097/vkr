@@ -6,10 +6,17 @@
 
 namespace vkr::exec {
 
+struct ProfileScope {
+  std::string name{};
+  uint32_t beginQuery{0};
+  uint32_t endQuery{0};
+};
+
 auto ProfileReport::aggregate(const std::vector<ProfileReport> &reports)
     -> ProfileReport {
   ProfileReport result{};
-  auto aggregateSamples = [&reports](auto samples) {
+  auto aggregateSamples =
+      [&reports](auto samples) -> std::vector<ProfileSample> {
     std::unordered_map<std::string, std::vector<double>> timings{};
     for (const auto &report : reports) {
       for (const auto &sample : report.*samples) {
@@ -35,10 +42,11 @@ auto ProfileReport::aggregate(const std::vector<ProfileReport> &reports)
           .captureCount = static_cast<uint32_t>(values.size()),
       });
     }
-    std::sort(aggregated.begin(), aggregated.end(),
-              [](const ProfileSample &first, const ProfileSample &second) {
-                return first.name < second.name;
-              });
+    std::sort(
+        aggregated.begin(), aggregated.end(),
+        [](const ProfileSample &first, const ProfileSample &second) -> bool {
+          return first.name < second.name;
+        });
     return aggregated;
   };
 
@@ -57,7 +65,7 @@ void ProfileReport::log() const {
   }
 
   auto logSamples = [](std::string_view label,
-                       const std::vector<ProfileSample> &samples) {
+                       const std::vector<ProfileSample> &samples) -> void {
     if (samples.empty()) {
       return;
     }
@@ -199,7 +207,7 @@ void Profiler::beginScope(VkCommandBuffer commandBuffer, std::string_view name,
     return;
   }
 
-  Scope scope{};
+  ProfileScope scope{};
   scope.name = name.empty() ? "unnamed" : std::string(name);
   scope.beginQuery = next_query_++;
   scope.endQuery = next_query_++;

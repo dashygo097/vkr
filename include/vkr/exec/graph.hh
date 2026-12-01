@@ -14,9 +14,22 @@
 
 namespace vkr::exec {
 
+class ComputePass;
+class Executor;
+class FeedbackFullscreenPass;
+class FullscreenPass;
+class OverlayPass;
+class RasterPass;
+struct ComputePassDesc;
+struct FeedbackFullscreenPassDesc;
+struct FullscreenPassDesc;
+struct OverlayPassDesc;
+struct RasterPassDesc;
+
 class Graph {
 public:
-  virtual ~Graph();
+  explicit Graph(Executor &executor);
+  ~Graph();
 
   Graph(const Graph &) = delete;
   auto operator=(const Graph &) -> Graph & = delete;
@@ -36,9 +49,20 @@ public:
   void addPass(std::unique_ptr<Pass> pass);
   void addDependency(std::string producer, std::string consumer);
 
-  virtual void compile();
+  auto compute(std::string name, const ComputePassDesc &desc) -> ComputePass &;
+  auto raster(std::string name, const RasterPassDesc &desc) -> RasterPass &;
+  auto overlay(std::string name, Pass &source, const OverlayPassDesc &desc)
+      -> OverlayPass &;
+  auto fullscreen(std::string name, const FullscreenPassDesc &desc)
+      -> FullscreenPass &;
+  auto feedback(std::string name, const FeedbackFullscreenPassDesc &desc)
+      -> FeedbackFullscreenPass &;
+  void readback(const res::Buffer &buffer);
+  void readback(const res::BufferSlice &slice);
+
+  void compile();
   void create();
-  virtual void destroy() noexcept;
+  void destroy() noexcept;
   void record();
 
   [[nodiscard]] auto passes() -> std::vector<std::reference_wrapper<Pass>>;
@@ -80,27 +104,19 @@ public:
     return std::nullopt;
   }
 
-protected:
-  explicit Graph(std::string name);
-
-  void ensureBuilding() const;
-  void ensureCreated() const;
-  virtual void validate() const = 0;
-
-  [[nodiscard]] auto passStorage() const noexcept
-      -> const std::vector<std::unique_ptr<Pass>> & {
-    return passes_;
-  }
-
 private:
+  void ensureBuilding() const;
+
   enum class State {
     Building,
     Compiled,
     Created,
   };
 
-  // components
-  std::string name_{};
+  Executor &executor_;
+  std::vector<res::BufferSlice> readbacks_{};
+  // The last barrier publishes readback data after the final pass.
+  std::vector<VkMemoryBarrier2> barriers_{};
   std::vector<std::unique_ptr<Pass>> passes_{};
   std::unordered_map<std::string, std::vector<std::string>>
       manual_dependencies_{};
@@ -110,10 +126,9 @@ private:
   // states
   State state_{State::Building};
 
-  // helpers
-  void validatePassNameAvailable(std::string_view name) const;
-  [[nodiscard]] static auto contains(const std::vector<std::string> &values,
-                                     const std::string &target) -> bool;
+  template <typename PassT, typename Desc, typename... Args>
+  auto addConfiguredPass(std::string name, const Desc &desc, Args &&...args)
+      -> PassT &;
 };
 
 } // namespace vkr::exec

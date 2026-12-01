@@ -23,7 +23,8 @@ ExecGraphPanel::ExecGraphPanel(const Selection &selection,
     : UiComponent("Exec Graph"), selection_(selection),
       on_select_(std::move(onSelect)) {}
 
-void ExecGraphPanel::attachGraph(const exec::Graph &graph) {
+void ExecGraphPanel::attachGraph(const exec::Graph &graph,
+                                 const exec::Pass &output) {
   detachGraph();
   const auto order = graph.executionOrder();
   passes_.reserve(order.size());
@@ -42,7 +43,7 @@ void ExecGraphPanel::attachGraph(const exec::Graph &graph) {
         pass,
         pass.get().capability<exec::GraphicsPipelineCapability>().has_value(),
         pass.get().capability<exec::RenderTargetCapability>().has_value(),
-        pass.get().capability<exec::PresentCapability>().has_value(),
+        &pass.get() == &output,
         std::move(dependencies),
         0,
         {},

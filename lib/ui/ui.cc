@@ -1,5 +1,5 @@
 #include "vkr/ui/ui.hh"
-#include "vkr/exec/render/graph.hh"
+#include "vkr/exec/graph.hh"
 #include "vkr/logger.hh"
 #include <algorithm>
 #include <array>
@@ -261,12 +261,13 @@ void UI::shutdownRenderer() noexcept {
   }
 }
 
-void UI::bindGraph(exec::RenderGraph &graph) {
+void UI::bindGraph(exec::Graph &graph, const exec::Pass &source,
+                   const exec::Pass &output) {
   try {
-    output_name_ = graph.presentationSource().name();
-    graph_panel_->attachGraph(graph);
+    output_name_ = source.name();
+    graph_panel_->attachGraph(graph, output);
     shader_editor_->attachGraph(graph);
-    inspector_panel_->bindGraph(graph);
+    inspector_panel_->bindGraph(graph, output);
   } catch (...) {
     unbindGraph();
     throw;

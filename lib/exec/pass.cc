@@ -1,5 +1,7 @@
 #include "vkr/exec/pass.hh"
 #include "vkr/logger.hh"
+#include "vkr/resource/texture.hh"
+#include <algorithm>
 
 namespace vkr::exec {
 
@@ -14,28 +16,138 @@ auto Pass::name(std::string name) -> Pass & {
   return *this;
 }
 
-auto Pass::reads(std::vector<std::string> reads) -> Pass & {
+auto Pass::read(const res::Buffer &buffer, VkPipelineStageFlags stages,
+                VkAccessFlags access) -> Pass & {
+  return read(buffer.slice(0, buffer.size()), stages, access);
+}
+
+auto Pass::read(const res::BufferSlice &slice, VkPipelineStageFlags stages,
+                VkAccessFlags access) -> Pass & {
+  return addAccess(slice, {.dstStageMask = stages, .dstAccessMask = access});
+}
+
+auto Pass::read(const res::Texture &texture, VkPipelineStageFlags stages,
+                VkAccessFlags access) -> Pass & {
+  return addAccess(texture, {.dstStageMask = stages, .dstAccessMask = access});
+}
+
+auto Pass::write(const res::Buffer &buffer, VkPipelineStageFlags stages,
+                 VkAccessFlags access) -> Pass & {
+  return write(buffer.slice(0, buffer.size()), stages, access);
+}
+
+auto Pass::write(const res::BufferSlice &slice, VkPipelineStageFlags stages,
+                 VkAccessFlags access) -> Pass & {
+  return addAccess(slice, {.srcStageMask = stages, .srcAccessMask = access});
+}
+
+auto Pass::write(const res::Texture &texture, VkPipelineStageFlags stages,
+                 VkAccessFlags access) -> Pass & {
+  return addAccess(texture, {.srcStageMask = stages, .srcAccessMask = access});
+}
+
+auto Pass::addAccess(const res::BufferSlice &slice, VkMemoryBarrier2 scope)
+    -> Pass & {
   ensureConfigurable();
-  reads_ = std::move(reads);
+  if (!slice.valid() || (scope.srcStageMask | scope.dstStageMask) == 0 ||
+      (scope.srcAccessMask | scope.dstAccessMask) == 0) {
+    VKR_EXEC_ERROR("Pass '{}' has an invalid buffer access", name_);
+  }
+  buffers_.emplace_back(slice, scope);
   return *this;
 }
 
-auto Pass::writes(std::vector<std::string> writes) -> Pass & {
+auto Pass::addAccess(const res::Texture &texture, VkMemoryBarrier2 scope)
+    -> Pass & {
   ensureConfigurable();
-  writes_ = std::move(writes);
+  if (!texture.hasImage() || texture.layout() == VK_IMAGE_LAYOUT_UNDEFINED ||
+      (scope.srcStageMask | scope.dstStageMask) == 0 ||
+      (scope.srcAccessMask | scope.dstAccessMask) == 0) {
+    VKR_EXEC_ERROR("Pass '{}' has an invalid texture access", name_);
+  }
+  textures_.emplace_back(std::cref(texture), scope);
   return *this;
 }
 
-auto Pass::read(std::string resource) -> Pass & {
-  ensureConfigurable();
-  reads_.push_back(std::move(resource));
-  return *this;
+auto Pass::resourceWriteCount() const noexcept -> size_t {
+  const auto writes = [](const auto &entry) -> bool {
+    return entry.second.srcStageMask != 0;
+  };
+  return static_cast<size_t>(
+             std::count_if(buffers_.begin(), buffers_.end(), writes)) +
+         static_cast<size_t>(
+             std::count_if(textures_.begin(), textures_.end(), writes));
 }
 
-auto Pass::write(std::string resource) -> Pass & {
-  ensureConfigurable();
-  writes_.push_back(std::move(resource));
-  return *this;
+auto Pass::resourceReadCount() const noexcept -> size_t {
+  return buffers_.size() + textures_.size() - resourceWriteCount();
+}
+
+void Pass::validateResources() const {
+  for (const auto &[slice, scope] : buffers_) {
+    if (!slice.valid()) {
+      VKR_EXEC_ERROR("Pass '{}' refers to an invalid buffer range", name_);
+    }
+  }
+  for (const auto &[texture, scope] : textures_) {
+    if (!texture.get().hasImage() ||
+        texture.get().layout() == VK_IMAGE_LAYOUT_UNDEFINED) {
+      VKR_EXEC_ERROR("Pass '{}' refers to an invalid texture", name_);
+    }
+  }
+}
+
+void Pass::mergeDependency(VkMemoryBarrier2 &barrier,
+                           const VkMemoryBarrier2 &source,
+                           const VkMemoryBarrier2 &destination) noexcept {
+  if ((source.srcStageMask | destination.srcStageMask) == 0) {
+    return;
+  }
+  barrier.srcStageMask |= source.srcStageMask | source.dstStageMask;
+  barrier.srcAccessMask |= source.srcAccessMask | source.dstAccessMask;
+  barrier.dstStageMask |= destination.srcStageMask | destination.dstStageMask;
+  barrier.dstAccessMask |=
+      destination.srcAccessMask | destination.dstAccessMask;
+}
+
+auto Pass::bufferDependency(const res::BufferSlice &slice,
+                            const VkMemoryBarrier2 &scope) const noexcept
+    -> VkMemoryBarrier2 {
+  VkMemoryBarrier2 barrier{};
+  for (const auto &[previous, access] : buffers_) {
+    if (previous.buffer() == slice.buffer() &&
+        previous.offset() < slice.offset() + slice.size() &&
+        slice.offset() < previous.offset() + previous.size()) {
+      mergeDependency(barrier, access, scope);
+    }
+  }
+  return barrier;
+}
+
+auto Pass::memoryDependency(const Pass &source) const noexcept
+    -> VkMemoryBarrier2 {
+  VkMemoryBarrier2 barrier{};
+  for (const auto &[slice, scope] : buffers_) {
+    const auto dependency = source.bufferDependency(slice, scope);
+    barrier.srcStageMask |= dependency.srcStageMask;
+    barrier.srcAccessMask |= dependency.srcAccessMask;
+    barrier.dstStageMask |= dependency.dstStageMask;
+    barrier.dstAccessMask |= dependency.dstAccessMask;
+  }
+  for (const auto &[texture, scope] : textures_) {
+    for (const auto &[previous, access] : source.textures_) {
+      if (previous.get().image() == texture.get().image()) {
+        mergeDependency(barrier, access, scope);
+      }
+    }
+  }
+  return barrier;
+}
+
+auto Pass::memoryDependency(const res::BufferSlice &readback) const noexcept
+    -> VkMemoryBarrier2 {
+  return bufferDependency(readback, {.dstStageMask = VK_PIPELINE_STAGE_HOST_BIT,
+                                     .dstAccessMask = VK_ACCESS_HOST_READ_BIT});
 }
 
 void Pass::ensureConfigurable() const {

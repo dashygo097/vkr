@@ -1,6 +1,7 @@
 #pragma once
 
-#include "vkr/core/device.hh"
+#include "vkr/core/sync/fence.hh"
+#include <optional>
 
 namespace vkr::core {
 
@@ -20,7 +21,9 @@ public:
 
   void begin(VkCommandBufferUsageFlags flags = 0);
   void end();
+  void submit(const VkSubmitInfo &synchronization = {});
   void submitAndWait();
+  [[nodiscard]] auto wait() noexcept -> VkResult;
   void reset(VkCommandBufferResetFlags flags = 0);
   void destroy() noexcept;
 
@@ -41,6 +44,8 @@ private:
 
   // components
   VkCommandBuffer vk_command_buffer_{VK_NULL_HANDLE};
+  std::optional<Fence> completion_{};
+  bool pending_{false};
 };
 
 } // namespace vkr::core

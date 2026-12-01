@@ -28,7 +28,7 @@ private:
 
   void createPreview(VkFormat colorFormat, uint32_t framesInFlight);
   void destroyPreview() noexcept;
-  void bindGraph(const exec::Graph &graph);
+  void bindGraph(const exec::Graph &graph, const exec::Pass &output);
   void unbindGraph() noexcept;
   void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer);
   void render() override;
@@ -41,6 +41,7 @@ private:
   std::function<void(Selection)> on_select_;
   std::unique_ptr<TexturePreview> texture_preview_;
   std::optional<std::reference_wrapper<const exec::Graph>> graph_{};
+  std::string_view output_name_{};
 
   // Resolved once per pass selection, not once per UI frame.
   struct PassEntry {

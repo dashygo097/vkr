@@ -120,13 +120,18 @@ private:
 #endif
         .dispatch1D(LocalSize, ElementCount);
 
-    auto &pass = graph().addPass<ComputePass>(executor(), device());
-    pass.name("vector_ops").reads({"input_a", "input_b"}).writes({"output_c"});
-    pass.update(passDesc);
+    auto &pass = graph().compute("vector_ops", passDesc);
     pass.storage(0, 0, *input_a_)
         .storage(0, 1, *input_b_)
         .storage(0, 2, *output_c_)
         .uniform(1, 0, *params_);
+    pass.read(*input_a_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+              VK_ACCESS_SHADER_READ_BIT)
+        .read(*input_b_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+              VK_ACCESS_SHADER_READ_BIT)
+        .write(*output_c_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+               VK_ACCESS_SHADER_WRITE_BIT);
+    graph().readback(*output_c_);
   }
 
   void afterExecute(const ProfileReport &report) override {

@@ -135,7 +135,8 @@ auto main(int, char **) -> int {
   pipeline.update(pipelineDesc);
 
   // render executor
-  RenderExecutor executor{device, swapchain, commandPool, MAX_FRAMES_IN_FLIGHT};
+  Executor executor{device, commandPool, MAX_FRAMES_IN_FLIGHT};
+  Presentation presentation{executor, swapchain};
 
   // input tracer / timer / camera
   InputTracer inputTracer{window.nativeWindow()};
@@ -164,7 +165,8 @@ auto main(int, char **) -> int {
     timer.update();
     camera.track();
 
-    if (!executor.beginFrame()) {
+    const auto acquired = presentation.acquire();
+    if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
       break;
     }
     const auto frame = executor.frameIndex();
@@ -177,19 +179,17 @@ auto main(int, char **) -> int {
     ubo.proj = camera.proj();
     uniforms[frame].update(ubo);
 
-    executor.beginRendering(target);
+    executor.beginRendering(target, presentation.imageIndex());
     executor.setViewportAndScissor(target.extent());
     executor.bindPipeline(pipeline, descriptorSets[frame], 0);
     executor.bindVertexBuffer(0, vertices);
     executor.drawIndexed(indices);
     executor.endRendering();
 
-    executor.submitFrame();
-    executor.presentFrame();
-    executor.endFrame();
+    const auto presented = presentation.present();
 
     timer.endFrame();
-    if (executor.swapchainOutOfDate()) {
+    if (presented != VK_SUCCESS) {
       break;
     }
   }

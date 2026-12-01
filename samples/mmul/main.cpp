@@ -112,13 +112,18 @@ class MMulApplication final : public ComputeApplication {
 #endif
         .dispatch2D(LocalSize, M, LocalSize, N);
 
-    auto &pass = graph().addPass<ComputePass>(executor(), device());
-    pass.name("mmul").reads({"input_A", "input_B"}).writes({"output_C"});
-    pass.update(passDesc);
+    auto &pass = graph().compute("mmul", passDesc);
     pass.storage(0, 0, *input_A_)
         .storage(0, 1, *input_B_)
         .storage(0, 2, *output_C_)
         .uniform(1, 0, *params_);
+    pass.read(*input_A_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+              VK_ACCESS_SHADER_READ_BIT)
+        .read(*input_B_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+              VK_ACCESS_SHADER_READ_BIT)
+        .write(*output_C_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+               VK_ACCESS_SHADER_WRITE_BIT);
+    graph().readback(*output_C_);
   }
 
   void afterExecute(const ProfileReport &report) override {

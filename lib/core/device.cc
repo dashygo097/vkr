@@ -360,7 +360,10 @@ void Device::resolveQueueFamilies(VkPhysicalDevice device) {
     }
 
     if ((queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
-        !supportsGraphics()) {
+        (!supportsGraphics() ||
+         ((queueFamily.queueFlags & VK_QUEUE_COMPUTE_BIT) &&
+          !(queue_families_[graphics_family_].queueFlags &
+            VK_QUEUE_COMPUTE_BIT)))) {
       graphics_family_ = i;
     }
 

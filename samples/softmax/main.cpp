@@ -58,7 +58,7 @@ auto main(int, char **) -> int {
   inBuffer.write(in);
 
   // executor
-  ComputeExecutor executor{device, commandPool};
+  Executor executor{device, commandPool};
 
   // pass
   const auto shaders = executableDir() / "assets" / "shaders";
@@ -73,18 +73,20 @@ auto main(int, char **) -> int {
 #endif
       .dispatchX(1);
 
-  ComputePass pass{executor, device};
-  pass.name("softmax");
-  pass.update(passDesc);
+  Graph graph{executor};
+  auto &pass = graph.compute("softmax", passDesc);
   pass.storage(0, 0, inBuffer).storage(0, 1, outBuffer);
-  pass.create();
+  pass.read(inBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            VK_ACCESS_SHADER_READ_BIT)
+      .write(outBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+             VK_ACCESS_SHADER_WRITE_BIT);
+  graph.readback(outBuffer);
+  graph.create();
 
   // execution
   executor.begin();
-  pass.record();
-  executor.hostRead(outBuffer);
+  graph.record();
   executor.submitAndWait();
-  executor.end();
 
   // after execution
   outBuffer.read(out);
