@@ -38,6 +38,10 @@ jobs:
           sudo apt-get install -y ninja-build libvulkan-dev \
             mesa-vulkan-drivers vulkan-validationlayers "$WINDOW_PACKAGE"
 
+      - name: Install GLFW X11 headers
+        if: matrix.backend == 'GLFW'
+        run: sudo apt-get install -y libxrandr-dev
+
       - name: Configure and build
         env:
           WINDOW_BACKEND: ${{ matrix.backend }}

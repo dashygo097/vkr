@@ -39,10 +39,6 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
 #include <shaderc/shaderc.hpp>
-#include <spdlog/pattern_formatter.h>
-#include <spdlog/sinks/base_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/spdlog.h>
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_beta.h>
 #include <vulkan/vulkan_core.h>
