@@ -1,0 +1,95 @@
+name: VKR CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.backend }}, ${{ matrix.linkage }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: SDL3
+            package: libsdl3-dev
+            linkage: shared
+            shared: "ON"
+          - backend: GLFW
+            package: libglfw3-dev
+            linkage: static
+            shared: "OFF"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Linux dependencies
+        env:
+          WINDOW_PACKAGE: ${{ matrix.package }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libvulkan-dev \
+            mesa-vulkan-drivers vulkan-validationlayers "$WINDOW_PACKAGE"
+
+      - name: Configure and build
+        env:
+          WINDOW_BACKEND: ${{ matrix.backend }}
+          BUILD_SHARED_LIBS: ${{ matrix.shared }}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DWINDOW_BACKEND="$WINDOW_BACKEND" \
+            -DBUILD_SHARED_LIBS="$BUILD_SHARED_LIBS" \
+            -DENABLE_SLANG=OFF
+          cmake --build build --parallel 4
+
+      - name: Run compute smoke test
+        shell: bash
+        env:
+          VK_LAYER_VALIDATE_SYNC: "1"
+        run: |
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d \
+            -name 'lvp_icd*.json' -print -quit)"
+          test -n "$VK_DRIVER_FILES"
+          ./build/bin/softmax/softmax 2>&1 | tee "$RUNNER_TEMP/softmax.log"
+          if grep -E 'Validation Error|SYNC-HAZARD' "$RUNNER_TEMP/softmax.log"; then
+            exit 1
+          fi
+
+  android:
+    name: Android (arm64)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" --install \
+            "platforms;android-35" "build-tools;36.0.0" \
+            "ndk;29.0.14206865" "cmake;3.31.6"
+
+      - name: Build debug APK
+        working-directory: samples/android_triangle
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-triangle-debug
+          path: build/android_triangle/app/outputs/apk/debug/*.apk
+          if-no-files-found: error
