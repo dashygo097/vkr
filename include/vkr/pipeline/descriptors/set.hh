@@ -41,7 +41,7 @@ public:
   auto storage(uint32_t binding, const res::Buffer &buffer) -> DescriptorSet &;
   auto storage(uint32_t binding, const res::BufferSlice &slice)
       -> DescriptorSet &;
-  auto storage(uint32_t binding, const res::Texture &texture)
+  auto storageImage(uint32_t binding, const res::Texture &texture)
       -> DescriptorSet &;
   auto texture(uint32_t binding, const res::Texture &texture,
                const res::Sampler &sampler) -> DescriptorSet &;
@@ -82,9 +82,10 @@ private:
   void assign(uint32_t binding, VkDescriptorType type,
               VkDescriptorImageInfo info);
   void validateBinding(uint32_t binding, VkDescriptorType type) const;
-  void validateBuffer(VkDescriptorType type,
+  void validateBuffer(uint32_t binding, VkDescriptorType type,
                       const VkDescriptorBufferInfo &info) const;
-  void validateImage(VkDescriptorType type, const VkDescriptorImageInfo &info);
+  void validateImage(uint32_t binding, VkDescriptorType type,
+                     const VkDescriptorImageInfo &info) const;
 };
 
 } // namespace vkr::pipe

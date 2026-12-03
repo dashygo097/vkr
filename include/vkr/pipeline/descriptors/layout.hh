@@ -4,6 +4,7 @@
 #include "vkr/pipeline/descriptors/binding.hh"
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace vkr::pipe {
@@ -68,6 +69,11 @@ public:
   void destroy();
   void update(const DescriptorSetLayoutDesc &desc);
 
+  void label(std::string value) noexcept;
+  [[nodiscard]] auto label() const noexcept -> const std::string & {
+    return label_;
+  }
+
   [[nodiscard]] auto desc() const noexcept -> const DescriptorSetLayoutDesc & {
     return desc_;
   }
@@ -87,6 +93,7 @@ private:
   const core::Device &device_;
 
   // components
+  std::string label_{"Descriptor set"};
   DescriptorSetLayoutDesc desc_{};
   VkDescriptorSetLayout layout_{VK_NULL_HANDLE};
 };

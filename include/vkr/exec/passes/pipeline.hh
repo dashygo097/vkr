@@ -34,8 +34,8 @@ public:
 
   auto texture(uint32_t setIndex, uint32_t binding, const res::Texture &texture,
                const res::Sampler &sampler) -> PipelinePass &;
-  auto storage(uint32_t setIndex, uint32_t binding, const res::Texture &texture)
-      -> PipelinePass &;
+  auto storageImage(uint32_t setIndex, uint32_t binding,
+                    const res::Texture &texture) -> PipelinePass &;
 
   auto texture(uint32_t setIndex, uint32_t binding,
                const res::Texture2D &texture) -> PipelinePass &;
@@ -68,6 +68,9 @@ protected:
   const core::Device &device_;
 
 private:
+  template <typename Bind>
+  auto bindResource(uint32_t setIndex, uint32_t binding, Bind bind)
+      -> PipelinePass &;
   void resizeSets(size_t count);
 
   VkShaderStageFlagBits default_sample_stage_;

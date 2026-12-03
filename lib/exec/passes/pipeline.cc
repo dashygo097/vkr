@@ -24,88 +24,121 @@ PipelinePass::PipelinePass(Executor &executor, const core::Device &device,
 
 PipelinePass::~PipelinePass() = default;
 
+template <typename Bind>
+auto PipelinePass::bindResource(uint32_t setIndex, uint32_t binding, Bind bind)
+    -> PipelinePass & {
+  if (setIndex >= descriptor_layouts_.size()) {
+    VKR_EXEC_ERROR(
+        "Pass '{}', set {}, binding {}: descriptor set is not declared", name(),
+        setIndex, binding);
+  }
+  if (!descriptors_created_) {
+    descriptor_layouts_[setIndex]->label(
+        fmt::format("Pass '{}', set {}", name(), setIndex));
+  }
+  for (size_t frame = 0; frame < descriptor_sets_.size(); ++frame) {
+    bind(descriptor_sets_[frame][setIndex], frame);
+  }
+  return *this;
+}
+
 auto PipelinePass::uniform(uint32_t setIndex, uint32_t binding,
                            const res::Buffer &buffer) -> PipelinePass & {
-  return uniform(setIndex, binding, buffer.slice(0, buffer.size()));
+  return bindResource(
+      setIndex, binding,
+      [binding, &buffer](pipe::DescriptorSet &set, size_t) -> void {
+        set.uniform(binding, buffer);
+      });
 }
 
 auto PipelinePass::uniform(uint32_t setIndex, uint32_t binding,
                            const res::BufferSlice &slice) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).uniform(binding, slice);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &slice](pipe::DescriptorSet &set, size_t) -> void {
+        set.uniform(binding, slice);
+      });
 }
 
 auto PipelinePass::uniform(uint32_t setIndex, uint32_t binding,
                            const std::vector<res::UniformBuffer> &buffers)
     -> PipelinePass & {
   if (buffers.size() < descriptor_sets_.size()) {
-    VKR_EXEC_ERROR("Pass '{}' requires a uniform buffer for every frame",
-                   name());
+    VKR_EXEC_ERROR("Pass '{}', set {}, binding {}: expected a uniform buffer "
+                   "for each of {} frames, got {}",
+                   name(), setIndex, binding, descriptor_sets_.size(),
+                   buffers.size());
   }
-  for (uint32_t frame = 0; frame < descriptor_sets_.size(); ++frame) {
-    descriptor_sets_[frame].at(setIndex).uniform(binding, buffers[frame]);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &buffers](pipe::DescriptorSet &set, size_t frame) -> void {
+        set.uniform(binding, buffers[frame]);
+      });
 }
 
 auto PipelinePass::texture(uint32_t setIndex, uint32_t binding,
                            const res::Texture &texture,
                            const res::Sampler &sampler) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).texture(binding, texture, sampler);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &texture, &sampler](pipe::DescriptorSet &set, size_t) -> void {
+        set.texture(binding, texture, sampler);
+      });
 }
 
-auto PipelinePass::storage(uint32_t setIndex, uint32_t binding,
-                           const res::Texture &texture) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).storage(binding, texture);
-  }
-  return *this;
+auto PipelinePass::storageImage(uint32_t setIndex, uint32_t binding,
+                                const res::Texture &texture) -> PipelinePass & {
+  return bindResource(
+      setIndex, binding,
+      [binding, &texture](pipe::DescriptorSet &set, size_t) -> void {
+        set.storageImage(binding, texture);
+      });
 }
 
 auto PipelinePass::texture(uint32_t setIndex, uint32_t binding,
                            const res::Texture2D &texture) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).texture(binding, texture);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &texture](pipe::DescriptorSet &set, size_t) -> void {
+        set.texture(binding, texture);
+      });
 }
 
 auto PipelinePass::texture(uint32_t setIndex, uint32_t binding,
                            const res::Cubemap &cubemap) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).texture(binding, cubemap);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &cubemap](pipe::DescriptorSet &set, size_t) -> void {
+        set.texture(binding, cubemap);
+      });
 }
 
 auto PipelinePass::texture(uint32_t setIndex, uint32_t binding,
                            const pipe::Attachment &attachment)
     -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).texture(binding, attachment);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &attachment](pipe::DescriptorSet &set, size_t) -> void {
+        set.texture(binding, attachment);
+      });
 }
 
 auto PipelinePass::storage(uint32_t setIndex, uint32_t binding,
                            const res::Buffer &buffer) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).storage(binding, buffer);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &buffer](pipe::DescriptorSet &set, size_t) -> void {
+        set.storage(binding, buffer);
+      });
 }
 
 auto PipelinePass::storage(uint32_t setIndex, uint32_t binding,
                            const res::BufferSlice &slice) -> PipelinePass & {
-  for (auto &frame : descriptor_sets_) {
-    frame.at(setIndex).storage(binding, slice);
-  }
-  return *this;
+  return bindResource(
+      setIndex, binding,
+      [binding, &slice](pipe::DescriptorSet &set, size_t) -> void {
+        set.storage(binding, slice);
+      });
 }
 
 void PipelinePass::resizeSets(size_t count) {
@@ -150,9 +183,9 @@ auto PipelinePass::sample(const Pass &source, uint32_t set, uint32_t binding,
   if (!source.capability<RenderTargetCapability>() ||
       (aspect != VK_IMAGE_ASPECT_COLOR_BIT &&
        aspect != VK_IMAGE_ASPECT_DEPTH_BIT)) {
-    VKR_EXEC_ERROR(
-        "Pass '{}' requires a color or depth attachment on the source pass",
-        name());
+    VKR_EXEC_ERROR("Pass '{}', set {}, binding {}: source '{}' must provide "
+                   "a color or depth attachment for sampling",
+                   name(), set, binding, source.name());
   }
   if (std::any_of(inputs_.begin(), inputs_.end(),
                   [set, binding](const SampledAttachment &input) -> bool {
@@ -206,9 +239,11 @@ void PipelinePass::createDescriptors(
       if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
           binding.descriptorCount != 1 ||
           (binding.stageFlags & input.stages) != input.stages) {
-        VKR_EXEC_ERROR("Pass '{}' has an incompatible sampled attachment at "
-                       "set {}, binding {}",
-                       name(), input.set, input.binding);
+        VKR_EXEC_ERROR("Pass '{}', set {}, binding {}: sampling an attachment "
+                       "requires one combined image sampler visible to the "
+                       "sampling stages. Declared {}",
+                       name(), input.set, input.binding,
+                       declaration->toString());
       }
     }
   }
@@ -219,11 +254,12 @@ void PipelinePass::createDescriptors(
         "Pass '{}' has more descriptor sets than its pipeline layout", name());
   }
   if (!layouts.empty()) {
-    for (const auto &layout : layouts) {
+    for (size_t set = 0; set < layouts.size(); ++set) {
+      const auto &layout = layouts[set];
       if (!layout.isValid()) {
-        VKR_EXEC_ERROR("Pass '{}' requires unique descriptor bindings with "
-                       "nonzero counts and stages",
-                       name());
+        VKR_EXEC_ERROR("Pass '{}', set {}: descriptor bindings require unique "
+                       "indices and nonzero counts and stages",
+                       name(), set);
       }
       for (const auto &binding : layout.bindings) {
         const auto &entry = binding.layout;
@@ -233,8 +269,8 @@ void PipelinePass::createDescriptors(
              entry.descriptorType != VK_DESCRIPTOR_TYPE_STORAGE_IMAGE &&
              entry.descriptorType !=
                  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)) {
-          VKR_EXEC_ERROR("Pass '{}' has an unsupported descriptor binding {}",
-                         name(), entry.binding);
+          VKR_EXEC_ERROR("Pass '{}', set {}: unsupported descriptor {}", name(),
+                         set, binding.toString());
         }
       }
     }
@@ -242,30 +278,35 @@ void PipelinePass::createDescriptors(
         pipe::DescriptorPoolDesc::sets(layouts, executor_.framesInFlight()));
     for (size_t set = 0; set < layouts.size(); ++set) {
       auto &layout = *descriptor_layouts_[set];
+      layout.label(fmt::format("Pass '{}', set {}", name(), set));
       layout.update(layouts[set]);
-      if (useOwnedLayouts) {
-        pipelineLayouts.push_back(layout.layout());
-      }
       for (auto &sets : descriptor_sets_) {
         sets[set].create();
+      }
+      if (useOwnedLayouts) {
+        pipelineLayouts.push_back(layout.layout());
       }
     }
     for (const auto &input : inputs_) {
       const bool previousFrame = &input.source.get() == this;
       const auto source =
           input.source.get().capability<RenderTargetCapability>();
-      for (uint32_t frame = 0; frame < descriptor_sets_.size(); ++frame) {
-        const auto &target =
-            previousFrame ? historyTarget(frame) : source->get().target(frame);
-        const auto &attachment = input.aspect == VK_IMAGE_ASPECT_COLOR_BIT
-                                     ? target.color()
-                                     : target.depthStencil();
-        if ((attachment.aspects() & input.aspect) == 0) {
-          VKR_EXEC_ERROR("Pass '{}' source '{}' lacks the sampled image aspect",
-                         name(), input.source.get().name());
-        }
-        descriptor_sets_[frame][input.set].texture(input.binding, attachment);
-      }
+      bindResource(
+          input.set, input.binding,
+          [&](pipe::DescriptorSet &set, size_t frame) -> void {
+            const auto &target = previousFrame ? historyTarget(frame)
+                                               : source->get().target(frame);
+            const auto &attachment = input.aspect == VK_IMAGE_ASPECT_COLOR_BIT
+                                         ? target.color()
+                                         : target.depthStencil();
+            if ((attachment.aspects() & input.aspect) == 0) {
+              VKR_EXEC_ERROR("Pass '{}', set {}, binding {}: source '{}' lacks "
+                             "the sampled image aspect",
+                             name(), input.set, input.binding,
+                             input.source.get().name());
+            }
+            set.texture(input.binding, attachment);
+          });
     }
   }
   descriptors_created_ = true;

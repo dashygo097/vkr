@@ -1,7 +1,7 @@
 #pragma once
 
-#include "vkr/logger.hh"
 #include <string>
+#include <string_view>
 #include <vulkan/vulkan.h>
 
 namespace vkr::pipe {
@@ -9,50 +9,39 @@ namespace vkr::pipe {
 struct DescriptorBinding {
   VkDescriptorSetLayoutBinding layout{};
 
-  [[nodiscard]] auto toString() const -> std::string {
-    std::string typeStr{};
-
-    switch (layout.descriptorType) {
+  [[nodiscard]] static constexpr auto typeName(VkDescriptorType type) noexcept
+      -> std::string_view {
+    switch (type) {
     case VK_DESCRIPTOR_TYPE_SAMPLER:
-      typeStr = "sampler";
-      break;
+      return "sampler";
     case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
-      typeStr = "combined image sampler";
-      break;
+      return "combined image sampler";
     case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
-      typeStr = "sampled image";
-      break;
+      return "sampled image";
     case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
-      typeStr = "storage image";
-      break;
+      return "storage image";
     case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
-      typeStr = "uniform texel buffer";
-      break;
+      return "uniform texel buffer";
     case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
-      typeStr = "storage texel buffer";
-      break;
+      return "storage texel buffer";
     case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
-      typeStr = "uniform buffer";
-      break;
+      return "uniform buffer";
     case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
-      typeStr = "storage buffer";
-      break;
+      return "storage buffer";
     case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
-      typeStr = "uniform buffer dynamic";
-      break;
+      return "uniform buffer dynamic";
     case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
-      typeStr = "storage buffer dynamic";
-      break;
+      return "storage buffer dynamic";
     case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
-      typeStr = "input attachment";
-      break;
+      return "input attachment";
     default:
-      VKR_PIPE_ERROR("Unknown descriptor type: {}",
-                     static_cast<int>(layout.descriptorType));
+      return "unknown descriptor type";
     }
+  }
 
+  [[nodiscard]] auto toString() const -> std::string {
     return "layout(binding=" + std::to_string(layout.binding) +
-           ", type=" + typeStr +
+           ", type=" + std::string(typeName(layout.descriptorType)) +
            ", count=" + std::to_string(layout.descriptorCount) +
            ", stageFlags=" + std::to_string(layout.stageFlags) + ")";
   }

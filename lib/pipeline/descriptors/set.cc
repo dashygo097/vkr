@@ -20,7 +20,8 @@ DescriptorSet::~DescriptorSet() { destroy(); }
 auto DescriptorSet::texture(uint32_t binding, const res::Texture &texture,
                             const res::Sampler &sampler) -> DescriptorSet & {
   if ((texture.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Texture binding requires SAMPLED usage");
+    VKR_PIPE_ERROR("{}, binding {}: texture requires SAMPLED usage",
+                   layout_.label(), binding);
   }
   auto info = texture.descriptorInfo();
   info.sampler = sampler.sampler();
@@ -28,10 +29,11 @@ auto DescriptorSet::texture(uint32_t binding, const res::Texture &texture,
   return *this;
 }
 
-auto DescriptorSet::storage(uint32_t binding, const res::Texture &texture)
+auto DescriptorSet::storageImage(uint32_t binding, const res::Texture &texture)
     -> DescriptorSet & {
   if ((texture.usage() & VK_IMAGE_USAGE_STORAGE_BIT) == 0) {
-    VKR_PIPE_ERROR("Storage image binding requires STORAGE usage");
+    VKR_PIPE_ERROR("{}, binding {}: storage image requires STORAGE usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, texture.descriptorInfo());
   return *this;
@@ -40,7 +42,8 @@ auto DescriptorSet::storage(uint32_t binding, const res::Texture &texture)
 auto DescriptorSet::texture(uint32_t binding, const res::Texture2D &texture)
     -> DescriptorSet & {
   if ((texture.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Texture binding requires SAMPLED usage");
+    VKR_PIPE_ERROR("{}, binding {}: texture requires SAMPLED usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          texture.descriptorInfo());
@@ -50,7 +53,8 @@ auto DescriptorSet::texture(uint32_t binding, const res::Texture2D &texture)
 auto DescriptorSet::texture(uint32_t binding, const res::Cubemap &cubemap)
     -> DescriptorSet & {
   if ((cubemap.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Texture binding requires SAMPLED usage");
+    VKR_PIPE_ERROR("{}, binding {}: texture requires SAMPLED usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          cubemap.descriptorInfo());
@@ -60,7 +64,8 @@ auto DescriptorSet::texture(uint32_t binding, const res::Cubemap &cubemap)
 auto DescriptorSet::texture(uint32_t binding, const Attachment &attachment)
     -> DescriptorSet & {
   if ((attachment.desc().usage & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VKR_PIPE_ERROR("Attachment needs sampled image usage");
+    VKR_PIPE_ERROR("{}, binding {}: attachment requires SAMPLED usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          attachment.descriptorInfo());
@@ -69,13 +74,20 @@ auto DescriptorSet::texture(uint32_t binding, const Attachment &attachment)
 
 auto DescriptorSet::uniform(uint32_t binding, const res::Buffer &buffer)
     -> DescriptorSet & {
+  if (!buffer.isValid()) {
+    VKR_PIPE_ERROR("{}, binding {}: uniform buffer is invalid", layout_.label(),
+                   binding);
+  }
   return uniform(binding, buffer.slice(0, buffer.size()));
 }
 
 auto DescriptorSet::uniform(uint32_t binding, const res::BufferSlice &slice)
     -> DescriptorSet & {
-  if ((slice.usage() & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) == 0) {
-    VKR_PIPE_ERROR("Uniform binding requires UNIFORM_BUFFER usage");
+  if (!slice.valid() ||
+      (slice.usage() & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) == 0) {
+    VKR_PIPE_ERROR("{}, binding {}: expected a valid buffer range with "
+                   "UNIFORM_BUFFER usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, slice.descriptorInfo());
   return *this;
@@ -83,13 +95,20 @@ auto DescriptorSet::uniform(uint32_t binding, const res::BufferSlice &slice)
 
 auto DescriptorSet::storage(uint32_t binding, const res::Buffer &buffer)
     -> DescriptorSet & {
+  if (!buffer.isValid()) {
+    VKR_PIPE_ERROR("{}, binding {}: storage buffer is invalid", layout_.label(),
+                   binding);
+  }
   return storage(binding, buffer.slice(0, buffer.size()));
 }
 
 auto DescriptorSet::storage(uint32_t binding, const res::BufferSlice &slice)
     -> DescriptorSet & {
-  if ((slice.usage() & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) == 0) {
-    VKR_PIPE_ERROR("Storage binding requires STORAGE_BUFFER usage");
+  if (!slice.valid() ||
+      (slice.usage() & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) == 0) {
+    VKR_PIPE_ERROR("{}, binding {}: expected a valid buffer range with "
+                   "STORAGE_BUFFER usage",
+                   layout_.label(), binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, slice.descriptorInfo());
   return *this;
@@ -106,21 +125,22 @@ DescriptorSet::DescriptorSet(DescriptorSet &&other) noexcept
 void DescriptorSet::create() {
   destroy();
   if (!pool_.valid() || !layout_.valid()) {
-    VKR_PIPE_ERROR(
-        "Cannot allocate a descriptor set without a valid pool/layout");
+    VKR_PIPE_ERROR("{}: allocation requires a valid pool and layout",
+                   layout_.label());
   }
   if ((pool_.desc().flags &
        VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) == 0) {
-    VKR_PIPE_ERROR("DescriptorSet requires a pool supporting individual frees");
+    VKR_PIPE_ERROR("{}: descriptor pool must support freeing individual sets",
+                   layout_.label());
   }
 
   for (const auto &buffer : buffers_) {
     validateBinding(buffer.binding, buffer.type);
-    validateBuffer(buffer.type, buffer.info);
+    validateBuffer(buffer.binding, buffer.type, buffer.info);
   }
   for (const auto &image : images_) {
     validateBinding(image.binding, image.type);
-    validateImage(image.type, image.info);
+    validateImage(image.binding, image.type, image.info);
   }
 
   const auto layout = layout_.layout();
@@ -132,8 +152,8 @@ void DescriptorSet::create() {
   const auto result = vkAllocateDescriptorSets(device_.device(), &info, &set_);
   if (result != VK_SUCCESS) {
     set_ = VK_NULL_HANDLE;
-    VKR_PIPE_ERROR("Failed to allocate a descriptor set. VkResult: {}",
-                   static_cast<int>(result));
+    VKR_PIPE_ERROR("{}: failed to allocate a descriptor set. VkResult: {}",
+                   layout_.label(), static_cast<int>(result));
   }
 }
 
@@ -159,16 +179,23 @@ void DescriptorSet::validateBinding(uint32_t binding,
                    [binding](const DescriptorBinding &value) -> bool {
                      return value.layout.binding == binding;
                    });
-  if (declaration == declarations.end() ||
-      declaration->layout.descriptorType != type ||
-      declaration->layout.descriptorCount != 1) {
-    VKR_PIPE_ERROR("Resource does not match descriptor binding {}", binding);
+  if (declaration == declarations.end()) {
+    VKR_PIPE_ERROR("{}, binding {}: no declaration for the supplied {}",
+                   layout_.label(), binding, DescriptorBinding::typeName(type));
+  }
+  const auto &expected = declaration->layout;
+  if (expected.descriptorType != type || expected.descriptorCount != 1) {
+    VKR_PIPE_ERROR(
+        "{}, binding {}: expected {} (descriptor count {}), got one {}",
+        layout_.label(), binding,
+        DescriptorBinding::typeName(expected.descriptorType),
+        expected.descriptorCount, DescriptorBinding::typeName(type));
   }
 }
 
 void DescriptorSet::assign(uint32_t binding, VkDescriptorType type,
                            VkDescriptorBufferInfo info) {
-  validateBuffer(type, info);
+  validateBuffer(binding, type, info);
   if (layout_.valid()) {
     validateBinding(binding, type);
   }
@@ -189,7 +216,7 @@ void DescriptorSet::assign(uint32_t binding, VkDescriptorType type,
   }
 }
 
-void DescriptorSet::validateBuffer(VkDescriptorType type,
+void DescriptorSet::validateBuffer(uint32_t binding, VkDescriptorType type,
                                    const VkDescriptorBufferInfo &info) const {
   const bool uniform = type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
   const auto &limits = device_.properties().limits;
@@ -199,14 +226,16 @@ void DescriptorSet::validateBuffer(VkDescriptorType type,
       uniform ? limits.maxUniformBufferRange : limits.maxStorageBufferRange;
   if (info.buffer == VK_NULL_HANDLE || info.range == 0 ||
       info.range > maxRange || info.offset % alignment != 0) {
-    VKR_PIPE_ERROR("Buffer descriptor requires a valid handle, an aligned "
-                   "offset, and an explicit range within device limits");
+    VKR_PIPE_ERROR(
+        "{}, binding {}: buffer descriptor requires a valid handle, "
+        "an aligned offset, and an explicit range within device limits",
+        layout_.label(), binding);
   }
 }
 
 void DescriptorSet::assign(uint32_t binding, VkDescriptorType type,
                            VkDescriptorImageInfo info) {
-  validateImage(type, info);
+  validateImage(binding, type, info);
   if (layout_.valid()) {
     validateBinding(binding, type);
   }
@@ -227,14 +256,16 @@ void DescriptorSet::assign(uint32_t binding, VkDescriptorType type,
   }
 }
 
-void DescriptorSet::validateImage(VkDescriptorType type,
-                                  const VkDescriptorImageInfo &info) {
+void DescriptorSet::validateImage(uint32_t binding, VkDescriptorType type,
+                                  const VkDescriptorImageInfo &info) const {
   if (info.imageView == VK_NULL_HANDLE) {
-    VKR_PIPE_ERROR("Image binding requires a valid image view");
+    VKR_PIPE_ERROR("{}, binding {}: image view is invalid", layout_.label(),
+                   binding);
   }
   if (type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
     if (info.imageLayout != VK_IMAGE_LAYOUT_GENERAL) {
-      VKR_PIPE_ERROR("Storage image binding requires GENERAL layout");
+      VKR_PIPE_ERROR("{}, binding {}: storage image requires GENERAL layout",
+                     layout_.label(), binding);
     }
     return;
   }
@@ -243,14 +274,17 @@ void DescriptorSet::validateImage(VkDescriptorType type,
       (info.imageLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
        info.imageLayout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL &&
        info.imageLayout != VK_IMAGE_LAYOUT_GENERAL)) {
-    VKR_PIPE_ERROR(
-        "Texture binding requires a sampler and a shader-readable layout");
+    VKR_PIPE_ERROR("{}, binding {}: texture requires a sampler and a "
+                   "shader-readable layout",
+                   layout_.label(), binding);
   }
 }
 
 void DescriptorSet::update() {
   if (!valid() || !pool_.valid() || !layout_.valid()) {
-    VKR_PIPE_ERROR("Cannot update a descriptor set without a valid allocation");
+    VKR_PIPE_ERROR(
+        "{}: cannot update a descriptor set without a valid allocation",
+        layout_.label());
   }
 
   if (buffers_.size() + images_.size() != layout_.desc().bindings.size()) {
@@ -265,7 +299,9 @@ void DescriptorSet::update() {
                                         return value.binding == binding;
                                       });
       if (buffer == buffers_.end() && image == images_.end()) {
-        VKR_PIPE_ERROR("Descriptor binding {} has no resource", binding);
+        VKR_PIPE_ERROR(
+            "{}, binding {}: expected a {} resource", layout_.label(), binding,
+            DescriptorBinding::typeName(declaration.layout.descriptorType));
       }
     }
   }
@@ -276,7 +312,7 @@ void DescriptorSet::update() {
       continue;
     }
     validateBinding(buffer.binding, buffer.type);
-    validateBuffer(buffer.type, buffer.info);
+    validateBuffer(buffer.binding, buffer.type, buffer.info);
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = set_;
@@ -291,7 +327,7 @@ void DescriptorSet::update() {
       continue;
     }
     validateBinding(image.binding, image.type);
-    validateImage(image.type, image.info);
+    validateImage(image.binding, image.type, image.info);
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = set_;
