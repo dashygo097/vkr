@@ -16,9 +16,7 @@ void Camera::create() {
   created_ = true;
 }
 
-void Camera::destroy() noexcept {
-  created_ = false;
-}
+void Camera::destroy() noexcept { created_ = false; }
 
 void Camera::update(const CameraDesc &desc) {
   if (!desc.isValid()) {
@@ -88,16 +86,16 @@ void Camera::track() {
   }
 
   const float distance = movement_speed_ * timer_.deltaTime();
-  if (input_.isKeyDown(util::key::w)) {
+  if (input_.isKeyDown(util::key::w) || input_.isKeyDown(util::key::up)) {
     position_ += front_ * distance;
   }
-  if (input_.isKeyDown(util::key::s)) {
-    position_ -= front_ * distance;
-  }
-  if (input_.isKeyDown(util::key::a)) {
+  if (input_.isKeyDown(util::key::a) || input_.isKeyDown(util::key::left)) {
     position_ -= right_ * distance;
   }
-  if (input_.isKeyDown(util::key::d)) {
+  if (input_.isKeyDown(util::key::s) || input_.isKeyDown(util::key::down)) {
+    position_ -= front_ * distance;
+  }
+  if (input_.isKeyDown(util::key::d) || input_.isKeyDown(util::key::right)) {
     position_ += right_ * distance;
   }
   if (input_.isKeyDown(util::key::space)) {
