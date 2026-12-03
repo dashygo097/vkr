@@ -20,9 +20,9 @@ struct SampledAttachment;
 class PipelinePass : public Pass {
 public:
   ~PipelinePass() override;
-  void sample(const Pass &source, uint32_t set, uint32_t binding,
+  auto sample(const Pass &source, uint32_t set, uint32_t binding,
               VkImageAspectFlagBits aspect = VK_IMAGE_ASPECT_COLOR_BIT,
-              VkShaderStageFlags stages = 0);
+              VkShaderStageFlags stages = 0) -> PipelinePass &;
 
   auto uniform(uint32_t setIndex, uint32_t binding, const res::Buffer &buffer)
       -> PipelinePass &;

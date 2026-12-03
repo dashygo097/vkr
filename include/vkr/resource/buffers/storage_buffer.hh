@@ -131,7 +131,7 @@ struct StorageBufferDesc {
     return *this;
   }
 
-  [[nodiscard]] static auto hostVisible(size_t capacity) -> StorageBufferDesc {
+  [[nodiscard]] static auto mappedHost(size_t capacity) -> StorageBufferDesc {
     StorageBufferDesc desc{};
     return desc.elements(capacity).storage().transfer().hostVisible().mapped();
   }

@@ -56,7 +56,7 @@
 
 // namespace
 namespace vkr {
-void init() { Logger::init(); }
+inline void init() { Logger::init(); }
 } // namespace vkr
 
 // macros

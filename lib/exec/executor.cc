@@ -451,7 +451,6 @@ void Executor::bindPipeline(const pipe::ComputePipeline &pipeline,
 
 void Executor::dispatch(uint32_t groupCountX, uint32_t groupCountY,
                         uint32_t groupCountZ) {
-  const auto commands = commandBuffer();
   if ((queueFlags() & VK_QUEUE_COMPUTE_BIT) == 0 || rendering_active_) {
     VKR_EXEC_ERROR(
         "Dispatch requires compute support outside dynamic rendering");
@@ -463,7 +462,7 @@ void Executor::dispatch(uint32_t groupCountX, uint32_t groupCountY,
     VKR_EXEC_ERROR("Invalid dispatch size: {}x{}x{}", groupCountX, groupCountY,
                    groupCountZ);
   }
-  vkCmdDispatch(commands, groupCountX, groupCountY, groupCountZ);
+  vkCmdDispatch(commandBuffer(), groupCountX, groupCountY, groupCountZ);
 }
 
 void Executor::setViewportAndScissor(VkExtent2D extent) {

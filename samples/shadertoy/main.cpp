@@ -97,43 +97,25 @@ private:
   }
 
   [[nodiscard]] auto feedbackDesc(const std::string &name,
-                                  const std::string &fragmentShader,
-                                  std::optional<uint32_t> historyChannel,
-                                  const std::vector<uint32_t> &sourceChannels)
+                                  const std::string &fragmentShader)
       -> FeedbackFullscreenPassDesc {
-    const auto fallback = fallbackChannels(historyChannel, sourceChannels);
-
     auto desc = FeedbackFullscreenPassDesc::feedback(
         name, swapchain().extent2D(), VK_FORMAT_R16G16B16A16_SFLOAT);
-
-    desc.uniform(0, 0);
-    for (uint32_t channel : fallback) {
-      desc.texture(0, 1U + channel);
-    }
-
+    desc.uniform(0, 0).texture(0, 1).texture(0, 2).texture(0, 3).texture(0, 4);
     desc.pipeline = shadertoyPipeline(name, fragmentShader);
     return desc;
   }
 
-  [[nodiscard]] auto imageDesc(const std::vector<uint32_t> &sourceChannels)
-      -> FullscreenPassDesc {
-    const auto fallback = fallbackChannels(std::nullopt, sourceChannels);
-
+  [[nodiscard]] auto imageDesc() -> FullscreenPassDesc {
     auto desc = FullscreenPassDesc::postProcess("shadertoy.image",
                                                 swapchain().extent2D(),
                                                 VK_FORMAT_R16G16B16A16_SFLOAT);
-
-    desc.uniform(0, 0);
-    for (uint32_t channel : fallback) {
-      desc.texture(0, 1U + channel);
-    }
-
+    desc.uniform(0, 0).texture(0, 1).texture(0, 2).texture(0, 3).texture(0, 4);
     desc.pipeline = shadertoyPipeline("shadertoy.image", "image.frag");
     return desc;
   }
 
-  template <typename PassT>
-  void bindChannels(PassT &pass, std::optional<uint32_t> historyChannel,
+  void bindChannels(PipelinePass &pass, std::optional<uint32_t> historyChannel,
                     const std::vector<uint32_t> &sourceChannels) {
     pass.uniform(0, 0, scene().uniformBuffer(kShaderToyUniformName));
     for (uint32_t channel : fallbackChannels(historyChannel, sourceChannels)) {
@@ -196,35 +178,29 @@ private:
   void buildGraph() override {
     shader_pipelines_.clear();
     auto &bufferA = graph().feedback(
-        "buffer.a", feedbackDesc("shadertoy.buffer.a", "buffer_a.frag", 0, {}));
+        "buffer.a", feedbackDesc("shadertoy.buffer.a", "buffer_a.frag"));
     bufferA.history(0, 1);
 
-    auto &bufferB =
-        graph().feedback("buffer.b", feedbackDesc("shadertoy.buffer.b",
-                                                  "buffer_b.frag", 1, {0}));
-    bufferB.sample(bufferA, 0, 1);
-    bufferB.history(0, 2);
+    auto &bufferB = graph().feedback(
+        "buffer.b", feedbackDesc("shadertoy.buffer.b", "buffer_b.frag"));
+    bufferB.history(0, 2).sample(bufferA, 0, 1);
 
-    auto &bufferC =
-        graph().feedback("buffer.c", feedbackDesc("shadertoy.buffer.c",
-                                                  "buffer_c.frag", 2, {0, 1}));
-    bufferC.sample(bufferA, 0, 1);
-    bufferC.sample(bufferB, 0, 2);
-    bufferC.history(0, 3);
+    auto &bufferC = graph().feedback(
+        "buffer.c", feedbackDesc("shadertoy.buffer.c", "buffer_c.frag"));
+    bufferC.history(0, 3).sample(bufferA, 0, 1).sample(bufferB, 0, 2);
 
     auto &bufferD = graph().feedback(
-        "buffer.d",
-        feedbackDesc("shadertoy.buffer.d", "buffer_d.frag", 3, {0, 1, 2}));
-    bufferD.sample(bufferA, 0, 1);
-    bufferD.sample(bufferB, 0, 2);
-    bufferD.sample(bufferC, 0, 3);
-    bufferD.history(0, 4);
+        "buffer.d", feedbackDesc("shadertoy.buffer.d", "buffer_d.frag"));
+    bufferD.history(0, 4)
+        .sample(bufferA, 0, 1)
+        .sample(bufferB, 0, 2)
+        .sample(bufferC, 0, 3);
 
-    auto &imagePass = graph().fullscreen("image", imageDesc({0, 1, 2, 3}));
-    imagePass.sample(bufferA, 0, 1);
-    imagePass.sample(bufferB, 0, 2);
-    imagePass.sample(bufferC, 0, 3);
-    imagePass.sample(bufferD, 0, 4);
+    auto &imagePass = graph().fullscreen("image", imageDesc());
+    imagePass.sample(bufferA, 0, 1)
+        .sample(bufferB, 0, 2)
+        .sample(bufferC, 0, 3)
+        .sample(bufferD, 0, 4);
 
     bindChannels(bufferA, 0, {});
     bindChannels(bufferB, 1, {0});

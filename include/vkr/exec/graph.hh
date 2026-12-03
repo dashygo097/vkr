@@ -57,8 +57,8 @@ public:
       -> FullscreenPass &;
   auto feedback(std::string name, const FeedbackFullscreenPassDesc &desc)
       -> FeedbackFullscreenPass &;
-  void readback(const res::Buffer &buffer);
-  void readback(const res::BufferSlice &slice);
+  auto readback(const res::Buffer &buffer) -> Graph &;
+  auto readback(const res::BufferSlice &slice) -> Graph &;
 
   void compile();
   void create();
@@ -115,7 +115,6 @@ private:
 
   Executor &executor_;
   std::vector<res::BufferSlice> readbacks_{};
-  // The last barrier publishes readback data after the final pass.
   std::vector<VkMemoryBarrier2> barriers_{};
   std::vector<std::unique_ptr<Pass>> passes_{};
   std::unordered_map<std::string, std::vector<std::string>>

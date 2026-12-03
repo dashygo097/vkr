@@ -1,7 +1,6 @@
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <utility>
 #include <vkr.hh>
 #include <vulkan/vulkan.h>
 
@@ -54,21 +53,21 @@ private:
             resolve("shaders/teapot/teapot.frag")))
         .noCull();
 
-    auto &rasterPass = graph().raster("raster", std::move(desc));
+    auto &rasterPass = graph().raster("raster", desc);
     rasterPass.mesh(scene().mesh("teapot"))
         .uniform(0, 0, scene().uniformBuffer("default"))
         .texture(1, 0, scene().texture("teapot_texture"));
 
     auto postDesc = FullscreenPassDesc::postProcess(
         "postprocess", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
+    postDesc.texture(1, 0);
     postDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/postprocess/postprocess.vert")))
         .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
             resolve("shaders/postprocess/postprocess.frag")));
 
-    auto &postProcessPass =
-        graph().fullscreen("postprocess", std::move(postDesc));
+    auto &postProcessPass = graph().fullscreen("postprocess", postDesc);
     postProcessPass.sample(rasterPass, 1, 0);
     present(postProcessPass);
   }

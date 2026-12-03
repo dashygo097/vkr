@@ -102,16 +102,17 @@ auto Graph::feedback(std::string name, const FeedbackFullscreenPassDesc &desc)
       std::move(name), desc, executor_, executor_.device_);
 }
 
-void Graph::readback(const res::Buffer &buffer) {
-  readback(buffer.slice(0, buffer.size()));
+auto Graph::readback(const res::Buffer &buffer) -> Graph & {
+  return readback(buffer.slice(0, buffer.size()));
 }
 
-void Graph::readback(const res::BufferSlice &slice) {
+auto Graph::readback(const res::BufferSlice &slice) -> Graph & {
   ensureBuilding();
   if (!slice.valid() || !slice.hostVisible()) {
     VKR_EXEC_ERROR("Graph readback requires a valid host-visible buffer range");
   }
   readbacks_.push_back(slice);
+  return *this;
 }
 
 void Graph::compile() {

@@ -72,14 +72,11 @@ private:
   }
 
   void buildGraph() override {
-    RasterPassDesc desc{};
-    desc.target = vkr::pipe::OffscreenTargetDesc::sampledColorOnly(
-        swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
+    auto desc = RasterPassDesc::offscreen("triangle", swapchain().extent2D(),
+                                          VK_FORMAT_R8G8B8A8_UNORM,
+                                          Vertex2D::vertexInputDesc());
     desc.clearColor(0.025f, 0.035f, 0.055f, 1.0f);
-    desc.pipeline = vkr::pipe::GraphicsPipelineDesc::mesh(
-        "triangle", Vertex2D::vertexInputDesc());
-    desc.pipeline.disableDepth()
-        .noCull()
+    desc.pipeline.noCull()
         .vertexShader(ShaderModuleDesc::vertexGlslSource(vertexShader))
         .fragmentShader(ShaderModuleDesc::fragmentGlslSource(fragmentShader));
 

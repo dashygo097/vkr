@@ -139,9 +139,9 @@ void PipelinePass::configureDescriptors(size_t setCount) {
   resizeSets(count);
 }
 
-void PipelinePass::sample(const Pass &source, uint32_t set, uint32_t binding,
+auto PipelinePass::sample(const Pass &source, uint32_t set, uint32_t binding,
                           VkImageAspectFlagBits aspect,
-                          VkShaderStageFlags stages) {
+                          VkShaderStageFlags stages) -> PipelinePass & {
   ensureConfigurable();
   if (descriptors_created_) {
     VKR_EXEC_ERROR("Pass '{}' must be destroyed before changing its inputs",
@@ -154,10 +154,18 @@ void PipelinePass::sample(const Pass &source, uint32_t set, uint32_t binding,
         "Pass '{}' requires a color or depth attachment on the source pass",
         name());
   }
+  if (std::any_of(inputs_.begin(), inputs_.end(),
+                  [set, binding](const SampledAttachment &input) -> bool {
+                    return input.set == set && input.binding == binding;
+                  })) {
+    VKR_EXEC_ERROR(
+        "Pass '{}' already samples an attachment at set {}, binding {}", name(),
+        set, binding);
+  }
   resizeSets(
       std::max(descriptor_layouts_.size(), static_cast<size_t>(set) + 1));
-  inputs_.push_back({source, set, binding, aspect,
-                     stages == 0 ? default_sample_stage_ : stages});
+  inputs_.push_back({source, set, binding, aspect, stages});
+  return *this;
 }
 
 auto PipelinePass::dependencies() const
@@ -184,7 +192,25 @@ void PipelinePass::createDescriptors(
     if (input.set >= layouts.size()) {
       layouts.resize(static_cast<size_t>(input.set) + 1);
     }
-    layouts[input.set].texture(input.binding, input.stages);
+    auto &layout = layouts[input.set];
+    const auto declaration =
+        std::find_if(layout.bindings.begin(), layout.bindings.end(),
+                     [&input](const pipe::DescriptorBinding &entry) -> bool {
+                       return entry.layout.binding == input.binding;
+                     });
+    if (declaration == layout.bindings.end()) {
+      layout.texture(input.binding,
+                     input.stages == 0 ? default_sample_stage_ : input.stages);
+    } else {
+      const auto &binding = declaration->layout;
+      if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
+          binding.descriptorCount != 1 ||
+          (binding.stageFlags & input.stages) != input.stages) {
+        VKR_EXEC_ERROR("Pass '{}' has an incompatible sampled attachment at "
+                       "set {}, binding {}",
+                       name(), input.set, input.binding);
+      }
+    }
   }
   configureDescriptors(layouts.size());
   const bool useOwnedLayouts = pipelineLayouts.empty();

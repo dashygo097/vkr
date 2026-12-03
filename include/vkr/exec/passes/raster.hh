@@ -54,6 +54,19 @@ struct RasterPassDesc {
     return *this;
   }
 
+  [[nodiscard]] static auto offscreen(std::string pipelineName,
+                                      VkExtent2D extent, VkFormat colorFormat,
+                                      pipe::VertexInputDesc vertexInput)
+      -> RasterPassDesc {
+    RasterPassDesc desc{};
+    desc.target =
+        pipe::OffscreenTargetDesc::sampledColorOnly(extent, colorFormat);
+    desc.pipeline = pipe::GraphicsPipelineDesc::mesh(std::move(pipelineName),
+                                                     std::move(vertexInput));
+    desc.pipeline.disableDepth();
+    return desc;
+  }
+
   [[nodiscard]] static auto offscreen(std::string pipelineName, uint32_t width,
                                       uint32_t height, VkFormat colorFormat,
                                       VkFormat depthFormat,

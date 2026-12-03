@@ -1055,15 +1055,23 @@ struct GraphicsPipelineDesc {
   }
 
   auto shader(GraphicsShaderStageDesc shaderDesc) -> GraphicsPipelineDesc & {
-    shaders.push_back(std::move(shaderDesc));
+    const auto existing = std::find_if(
+        shaders.begin(), shaders.end(),
+        [&shaderDesc](const GraphicsShaderStageDesc &entry) -> bool {
+          return entry.stage == shaderDesc.stage;
+        });
+    if (existing == shaders.end()) {
+      shaders.push_back(std::move(shaderDesc));
+    } else {
+      *existing = std::move(shaderDesc);
+    }
     return *this;
   }
 
   auto shader(VkShaderStageFlagBits stage, res::ShaderModuleDesc shaderDesc,
               std::string entryPoint = "main") -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::make(
-        stage, std::move(shaderDesc), std::move(entryPoint)));
-    return *this;
+    return shader(GraphicsShaderStageDesc::make(stage, std::move(shaderDesc),
+                                                std::move(entryPoint)));
   }
 
   auto shadersList(std::vector<GraphicsShaderStageDesc> shaderDescs)
@@ -1079,41 +1087,36 @@ struct GraphicsPipelineDesc {
 
   auto vertexShader(res::ShaderModuleDesc shaderDesc,
                     std::string entryPoint = "main") -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::vertex(std::move(shaderDesc),
-                                                      std::move(entryPoint)));
-    return *this;
+    return shader(VK_SHADER_STAGE_VERTEX_BIT, std::move(shaderDesc),
+                  std::move(entryPoint));
   }
 
   auto fragmentShader(res::ShaderModuleDesc shaderDesc,
                       std::string entryPoint = "main")
       -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::fragment(std::move(shaderDesc),
-                                                        std::move(entryPoint)));
-    return *this;
+    return shader(VK_SHADER_STAGE_FRAGMENT_BIT, std::move(shaderDesc),
+                  std::move(entryPoint));
   }
 
   auto geometryShader(res::ShaderModuleDesc shaderDesc,
                       std::string entryPoint = "main")
       -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::geometry(std::move(shaderDesc),
-                                                        std::move(entryPoint)));
-    return *this;
+    return shader(VK_SHADER_STAGE_GEOMETRY_BIT, std::move(shaderDesc),
+                  std::move(entryPoint));
   }
 
   auto tessControlShader(res::ShaderModuleDesc shaderDesc,
                          std::string entryPoint = "main")
       -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::tessControl(
-        std::move(shaderDesc), std::move(entryPoint)));
-    return *this;
+    return shader(VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT,
+                  std::move(shaderDesc), std::move(entryPoint));
   }
 
   auto tessEvaluationShader(res::ShaderModuleDesc shaderDesc,
                             std::string entryPoint = "main")
       -> GraphicsPipelineDesc & {
-    shaders.push_back(GraphicsShaderStageDesc::tessEvaluation(
-        std::move(shaderDesc), std::move(entryPoint)));
-    return *this;
+    return shader(VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
+                  std::move(shaderDesc), std::move(entryPoint));
   }
 
   auto inputAssemblyDesc(GraphicsInputAssemblyDesc desc)
@@ -1209,12 +1212,12 @@ struct GraphicsPipelineDesc {
   }
 
   auto disableDepth() -> GraphicsPipelineDesc & {
-    depthStencil = GraphicsDepthStencilDesc::disabled();
+    depthStencil.disableDepth().disableDepthBounds();
     return *this;
   }
 
   auto readOnlyDepth() -> GraphicsPipelineDesc & {
-    depthStencil = GraphicsDepthStencilDesc::readOnly();
+    depthStencil.readOnlyDepth();
     return *this;
   }
 
@@ -1225,7 +1228,7 @@ struct GraphicsPipelineDesc {
 
   auto shadowMapDepth(VkCompareOp compareOp = VK_COMPARE_OP_LESS)
       -> GraphicsPipelineDesc & {
-    depthStencil = GraphicsDepthStencilDesc::shadowMap(compareOp);
+    depthStencil.depth(VK_TRUE, VK_TRUE, compareOp);
     return *this;
   }
 
@@ -1250,10 +1253,7 @@ struct GraphicsPipelineDesc {
     return *this;
   }
 
-  auto noCull() -> GraphicsPipelineDesc & {
-    rasterization = GraphicsRasterizationDesc::noCull();
-    return *this;
-  }
+  auto noCull() -> GraphicsPipelineDesc & { return cull(VK_CULL_MODE_NONE); }
 
   auto cull(VkCullModeFlags mode) -> GraphicsPipelineDesc & {
     rasterization.cullMode = mode;
@@ -1346,7 +1346,7 @@ struct GraphicsPipelineDesc {
   }
 
   auto alphaBlend() -> GraphicsPipelineDesc & {
-    colorBlend = GraphicsColorBlendDesc::alphaBlend();
+    colorBlend.alpha();
     return *this;
   }
 

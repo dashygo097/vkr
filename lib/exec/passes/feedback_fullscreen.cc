@@ -71,10 +71,12 @@ void FeedbackFullscreenPass::record() {
   executor_.endProfileScope();
 }
 
-void FeedbackFullscreenPass::history(uint32_t set, uint32_t binding,
+auto FeedbackFullscreenPass::history(uint32_t set, uint32_t binding,
                                      VkImageAspectFlagBits aspect,
-                                     VkShaderStageFlags stages) {
+                                     VkShaderStageFlags stages)
+    -> FeedbackFullscreenPass & {
   sample(*this, set, binding, aspect, stages);
+  return *this;
 }
 
 auto FeedbackFullscreenPass::target() const -> const pipe::OffscreenTarget & {

@@ -81,10 +81,9 @@ public:
 
   void update(const FeedbackFullscreenPassDesc &desc);
 
-  // Declares a sampled descriptor binding for this pass's previous output.
-  void history(uint32_t set, uint32_t binding,
+  auto history(uint32_t set, uint32_t binding,
                VkImageAspectFlagBits aspect = VK_IMAGE_ASPECT_COLOR_BIT,
-               VkShaderStageFlags stages = VK_SHADER_STAGE_FRAGMENT_BIT);
+               VkShaderStageFlags stages = 0) -> FeedbackFullscreenPass &;
 
   [[nodiscard]] auto target() const -> const pipe::OffscreenTarget &;
   [[nodiscard]] auto target(uint32_t frameIndex) const
