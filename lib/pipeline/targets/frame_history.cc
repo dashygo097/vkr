@@ -6,8 +6,8 @@ namespace vkr::pipe {
 
 void FrameHistoryTarget::update(const FrameHistoryTargetDesc &desc) {
   if (desc.frameCount == 0 || !desc.target.isValid()) {
-    VKR_RES_ERROR("FrameHistoryTarget requires a valid target and at least one "
-                  "frame slot");
+    VKR_PIPE_ERROR("FrameHistoryTarget requires a valid target and at least "
+                   "one frame slot");
   }
 
   auto targetDesc = desc.target;
@@ -40,7 +40,8 @@ void FrameHistoryTarget::destroy() noexcept { targets_.clear(); }
 auto FrameHistoryTarget::current(uint32_t frameSlot) const
     -> const OffscreenTarget & {
   if (frameSlot >= desc_.frameCount || targets_.empty()) {
-    VKR_RES_ERROR("FrameHistoryTarget frame slot {} is unavailable", frameSlot);
+    VKR_PIPE_ERROR("FrameHistoryTarget frame slot {} is unavailable",
+                   frameSlot);
   }
   return *targets_[frameSlot];
 }
@@ -48,7 +49,8 @@ auto FrameHistoryTarget::current(uint32_t frameSlot) const
 auto FrameHistoryTarget::previous(uint32_t frameSlot) const
     -> const OffscreenTarget & {
   if (frameSlot >= desc_.frameCount || targets_.empty()) {
-    VKR_RES_ERROR("FrameHistoryTarget frame slot {} is unavailable", frameSlot);
+    VKR_PIPE_ERROR("FrameHistoryTarget frame slot {} is unavailable",
+                   frameSlot);
   }
   return frameSlot == 0 ? *targets_.back() : *targets_[frameSlot - 1];
 }

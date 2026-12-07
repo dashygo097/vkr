@@ -19,7 +19,7 @@ void Device::update(const DeviceDesc &desc) {
   if (instance_.instance() == VK_NULL_HANDLE) {
     VKR_CORE_ERROR("Device requires an initialized instance");
   }
-  VKR_CORE_INFO("Creating logical device...");
+  VKR_CORE_DEBUG("Creating logical device...");
   try {
     pickPhysicalDevice(desc);
     createLogicalDevice();
@@ -52,7 +52,7 @@ void Device::update(const DeviceDesc &desc) {
   for (const auto &ext : enabled_extensions_) {
     VKR_CORE_TRACE("Enabled Extension: {}", ext);
   }
-  VKR_CORE_INFO("Logical device created successfully.");
+  VKR_CORE_DEBUG("Logical device created successfully.");
 }
 
 Device::~Device() {
@@ -71,7 +71,7 @@ void Device::waitIdle() const {
 void Device::pickPhysicalDevice(const DeviceDesc &desc) {
   uint32_t deviceCount = 0;
   vkEnumeratePhysicalDevices(instance_.instance(), &deviceCount, nullptr);
-  VKR_CORE_INFO("Found {} Vulkan-compatible device(s): ", deviceCount);
+  VKR_CORE_DEBUG("Found {} Vulkan physical device(s)", deviceCount);
 
   if (deviceCount == 0) {
     VKR_CORE_ERROR("Failed to find Devices with Vulkan support!");
@@ -96,7 +96,7 @@ void Device::pickPhysicalDevice(const DeviceDesc &desc) {
     VkPhysicalDeviceMemoryProperties memoryProperties{};
     vkGetPhysicalDeviceMemoryProperties(device, &memoryProperties);
 
-    VKR_CORE_INFO("--- Device FOUND: {} ---", properties.deviceName);
+    VKR_CORE_DEBUG("Considering Vulkan device: {}", properties.deviceName);
     VKR_CORE_TRACE("  -- Supported Vulkan API version: {}.{}.{}",
                    VK_API_VERSION_MAJOR(properties.apiVersion),
                    VK_API_VERSION_MINOR(properties.apiVersion),
@@ -110,8 +110,8 @@ void Device::pickPhysicalDevice(const DeviceDesc &desc) {
 
     if (VK_API_VERSION_VARIANT(properties.apiVersion) != 0 ||
         properties.apiVersion < VK_API_VERSION_1_2) {
-      VKR_CORE_WARN("Skipping device without Vulkan 1.2 support: {}",
-                    properties.deviceName);
+      VKR_CORE_DEBUG("Skipping device without Vulkan 1.2 support: {}",
+                     properties.deviceName);
       continue;
     }
     const auto apiVersion =
@@ -131,8 +131,6 @@ void Device::pickPhysicalDevice(const DeviceDesc &desc) {
                    supportsTransfer() ? "supported" : "unsupported");
 
     if (!resolveExtensions(desc, apiVersion)) {
-      VKR_CORE_WARN("Skipping device with missing required extension(s): {}",
-                    properties.deviceName);
       continue;
     }
 
@@ -145,8 +143,8 @@ void Device::pickPhysicalDevice(const DeviceDesc &desc) {
     features.pNext = &dynamicRendering;
     vkGetPhysicalDeviceFeatures2(device, &features);
     if (!dynamicRendering.dynamicRendering) {
-      VKR_CORE_WARN("Skipping device without the dynamicRendering feature: {}",
-                    properties.deviceName);
+      VKR_CORE_DEBUG("Skipping device without the dynamicRendering feature: {}",
+                     properties.deviceName);
       continue;
     }
 
@@ -248,9 +246,9 @@ void Device::createLogicalDevice() {
   vk_logical_device_ = logicalDevice;
   cmd_begin_rendering_ = beginRendering;
   cmd_end_rendering_ = endRendering;
-  VKR_CORE_INFO("Dynamic rendering enabled via {}",
-                coreRendering ? "Vulkan 1.3+ core"
-                              : "VK_KHR_dynamic_rendering");
+  VKR_CORE_DEBUG("Dynamic rendering enabled via {}",
+                 coreRendering ? "Vulkan 1.3+ core"
+                               : "VK_KHR_dynamic_rendering");
 
   if (supportsGraphics()) {
     vkGetDeviceQueue(vk_logical_device_, graphics_family_, 0,
@@ -297,8 +295,8 @@ auto Device::resolveExtensions(const DeviceDesc &desc, uint32_t apiVersion)
 
   if (apiVersion < VK_API_VERSION_1_3) {
     if (!hasExtension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)) {
-      VKR_CORE_WARN("Vulkan 1.2 requires the {} extension",
-                    VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
+      VKR_CORE_DEBUG("Vulkan 1.2 requires the {} extension",
+                     VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
       return false;
     }
     enabled_extensions_.emplace_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
@@ -312,8 +310,8 @@ auto Device::resolveExtensions(const DeviceDesc &desc, uint32_t apiVersion)
   if (supportsPresent()) {
     const std::string extension{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
     if (!hasExtension(extension)) {
-      VKR_CORE_WARN("Required device extension is not available: {}",
-                    extension);
+      VKR_CORE_DEBUG("Required device extension is not available: {}",
+                     extension);
       return false;
     }
 
@@ -325,8 +323,8 @@ auto Device::resolveExtensions(const DeviceDesc &desc, uint32_t apiVersion)
 
   for (const auto &extension : desc.requiredExtensions) {
     if (!hasExtension(extension)) {
-      VKR_CORE_WARN("Required device extension is not available: {}",
-                    extension);
+      VKR_CORE_DEBUG("Required device extension is not available: {}",
+                     extension);
       return false;
     }
 

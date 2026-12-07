@@ -28,15 +28,14 @@ struct CubeVertex {
 constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
 auto main(int, char **) -> int {
-  // window
-  WindowDesc windowDesc{};
-  windowDesc.title = "rotate_cube";
-  windowDesc.width = 600;
-  windowDesc.height = 480;
-  windowDesc.resizable = false;
+  vkr::Logger::init(spdlog::level::trace);
 
+  // window
   Window window;
-  window.update(windowDesc);
+  window.update({.title = "rotate_cube",
+                 .width = 600,
+                 .height = 480,
+                 .resizable = false});
 
   // instance
   InstanceDesc instDesc{};
@@ -58,9 +57,10 @@ auto main(int, char **) -> int {
 
   // swapchain
   SwapchainDesc swapchainDesc{};
+  swapchainDesc.extent = {window.width(), window.height()};
 
   Swapchain swapchain{surface, device};
-  swapchain.update(swapchainDesc, {window.width(), window.height()});
+  swapchain.update(swapchainDesc);
 
   // command pool
   CommandPoolDesc commandPoolDesc{};
@@ -104,8 +104,10 @@ auto main(int, char **) -> int {
   }
 
   // descriptors
+  constexpr uint32_t uniformSet = 0;
+  constexpr uint32_t uniformBinding = 0;
   DescriptorSetLayoutDesc layoutDesc{};
-  layoutDesc.uniform(0, VK_SHADER_STAGE_VERTEX_BIT);
+  layoutDesc.uniform(uniformBinding, VK_SHADER_STAGE_VERTEX_BIT);
   DescriptorSetLayout layout{device};
   layout.update(layoutDesc);
 
@@ -114,18 +116,21 @@ auto main(int, char **) -> int {
 
   auto descriptorSets = pool.allocate(layout, MAX_FRAMES_IN_FLIGHT);
   for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
-    descriptorSets[frame].uniform(0, uniforms[frame]).update();
+    descriptorSets[frame].uniform(uniformBinding, uniforms[frame]).update();
   }
 
   // graphics pipeline
   const auto shaders = executableDir() / "assets" / "shaders";
+  constexpr uint32_t vertexBinding = 0;
   VertexInputDesc vertexInput{};
-  vertexInput.binding<CubeVertex>(0)
-      .attribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(CubeVertex, pos))
-      .attribute(1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(CubeVertex, color));
+  vertexInput.binding<CubeVertex>(vertexBinding)
+      .attribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(CubeVertex, pos),
+                 vertexBinding)
+      .attribute(1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(CubeVertex, color),
+                 vertexBinding);
   auto pipelineDesc =
       GraphicsPipelineDesc::mesh("cube", std::move(vertexInput));
-  pipelineDesc.descriptorSetLayout(0, layout.layout())
+  pipelineDesc.descriptorSetLayout(uniformSet, layout.layout())
       .vertexShader(ShaderModuleDesc::vertexGlslFile(shaders / "cube.vert"))
       .fragmentShader(ShaderModuleDesc::fragmentGlslFile(shaders / "cube.frag"))
       .noCull();
@@ -139,7 +144,7 @@ auto main(int, char **) -> int {
   Presentation presentation{executor, swapchain};
 
   // input tracer / timer / camera
-  InputTracer inputTracer{window.nativeWindow()};
+  InputTracer inputTracer{&window.nativeWindow()};
   inputTracer.installCallbacks();
 
   Timer timer{};
@@ -169,7 +174,8 @@ auto main(int, char **) -> int {
     if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
       break;
     }
-    const auto frame = executor.frameIndex();
+    const auto frameSlot = executor.frameSlot();
+    const auto swapchainImage = presentation.imageIndex();
 
     UniformObject ubo{};
     ubo.model = glm::translate(glm::mat4{1.0f}, {0.0f, 0.0f, -4.0f});
@@ -177,12 +183,12 @@ auto main(int, char **) -> int {
                             glm::vec3{0.0f, 1.0f, 0.0f});
     ubo.view = camera.view();
     ubo.proj = camera.proj();
-    uniforms[frame].update(ubo);
+    uniforms[frameSlot].update(ubo);
 
-    executor.beginRendering(target, presentation.imageIndex());
-    executor.setViewportAndScissor(target.extent());
-    executor.bindPipeline(pipeline, descriptorSets[frame], 0);
-    executor.bindVertexBuffer(0, vertices);
+    executor.beginRendering(target, swapchainImage);
+    executor.bindPipeline(pipeline);
+    executor.bindDescriptorSet(pipeline, uniformSet, descriptorSets[frameSlot]);
+    executor.bindVertexBuffer(vertexBinding, vertices);
     executor.drawIndexed(indices);
     executor.endRendering();
 

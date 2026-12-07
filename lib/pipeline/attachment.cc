@@ -10,7 +10,7 @@ void Attachment::update(const AttachmentDesc &desc) {
   const bool hasStencil = vk::hasStencilComponent(format);
   const bool color = (desc.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
   if (!desc.isValid() || color == (hasDepth || hasStencil)) {
-    VKR_RES_ERROR("Attachment has an invalid extent, format, or usage");
+    VKR_PIPE_ERROR("Attachment has an invalid extent, format, or usage");
   }
 
   VkImageAspectFlags aspects = 0;

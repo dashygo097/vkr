@@ -9,6 +9,7 @@ namespace vkr::util {
 
 auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
   int width{}, height{}, channels{};
+
   const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels{
       stbi_load(path.string().c_str(), &width, &height, &channels,
                 forceRgba ? STBI_rgb_alpha : 0),
@@ -23,12 +24,16 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
   result.width = static_cast<uint32_t>(width);
   result.height = static_cast<uint32_t>(height);
   result.channels = forceRgba ? 4U : static_cast<uint32_t>(channels);
+
   const uint64_t size =
       uint64_t{result.width} * result.height * result.channels;
+
   if (size > std::numeric_limits<size_t>::max()) {
     VKR_UTIL_ERROR("Image '{}' exceeds addressable memory", path.string());
   }
+
   result.pixels.assign(pixels.get(), pixels.get() + static_cast<size_t>(size));
+
   return result;
 }
 

@@ -67,9 +67,7 @@ void RasterPass::record() {
     VKR_EXEC_ERROR("RasterPass '{}' recorded before create", name());
   }
 
-  executor_.beginProfileScope(name());
-  executor_.beginRendering(*target_, desc_.colorClear, desc_.depthClear);
-  executor_.setViewportAndScissor(target_->extent());
+  executor_.beginRendering(*target_);
 
   bindPipeline();
   for (const auto &[mesh, instances] : meshes_) {
@@ -77,7 +75,6 @@ void RasterPass::record() {
   }
 
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 auto RasterPass::target(uint32_t) const -> const pipe::OffscreenTarget & {

@@ -11,6 +11,7 @@ namespace vkr::core {
 
 struct SwapchainDesc {
   VkPresentModeKHR presentMode{VK_PRESENT_MODE_FIFO_KHR};
+  VkExtent2D extent{};
   uint32_t minImageCount{0};
 
   [[nodiscard]] auto isValid() const noexcept -> bool {
@@ -68,7 +69,7 @@ public:
     return present_mode_;
   }
 
-  void update(const SwapchainDesc &desc, VkExtent2D extent);
+  void update(const SwapchainDesc &desc);
   void recreate(VkExtent2D extent);
 
 private:

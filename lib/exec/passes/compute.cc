@@ -42,11 +42,13 @@ void ComputePass::record() {
                    name());
   }
 
-  executor_.beginProfileScope(name());
-  executor_.bindPipeline(*pipeline_, descriptorSets());
+  executor_.bindPipeline(*pipeline_);
+  uint32_t setIndex = 0;
+  for (auto &set : descriptorSets()) {
+    executor_.bindDescriptorSet(*pipeline_, setIndex++, set);
+  }
   const auto &groups = desc_.groupCount;
   executor_.dispatch(groups.width, groups.height, groups.depth);
-  executor_.endProfileScope();
 }
 
 void ComputePass::validate(const ComputePassDesc &desc) const {

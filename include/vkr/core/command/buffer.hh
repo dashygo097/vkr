@@ -21,9 +21,11 @@ public:
 
   void begin(VkCommandBufferUsageFlags flags = 0);
   void end();
+
   void submit(const VkSubmitInfo &synchronization = {});
-  void submitAndWait();
   [[nodiscard]] auto wait() noexcept -> VkResult;
+  void submitAndWait();
+
   void reset(VkCommandBufferResetFlags flags = 0);
   void destroy() noexcept;
 

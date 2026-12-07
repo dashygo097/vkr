@@ -5,6 +5,9 @@
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <SDL3/SDL_vulkan.h>
 
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#include <GLFW/glfw3.h>
+
 #elif defined(VKR_WINDOW_BACKEND_ANDROID)
 #include <vulkan/vulkan_android.h>
 
@@ -13,20 +16,19 @@
 namespace vkr::core {
 Surface::Surface(const Instance &instance, const Window &window)
     : instance_(instance) {
-  if (!window.nativeWindow() ||
-      !instance_.hasExtension(VK_KHR_SURFACE_EXTENSION_NAME)) {
-    VKR_CORE_ERROR(
-        "Surface requires an initialized window and presentation instance");
+  if (!instance_.hasExtension(VK_KHR_SURFACE_EXTENSION_NAME)) {
+    VKR_CORE_ERROR("Surface requires a presentation instance");
   }
+  auto &nativeWindow = window.nativeWindow();
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  if (!SDL_Vulkan_CreateSurface(window.nativeWindow(), instance_.instance(),
-                                nullptr, &surface_)) {
+  if (!SDL_Vulkan_CreateSurface(&nativeWindow, instance_.instance(), nullptr,
+                                &surface_)) {
     VKR_CORE_ERROR("Failed to create SDL Vulkan surface: {}", SDL_GetError());
   }
 
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-  if (glfwCreateWindowSurface(instance_.instance(), window.nativeWindow(),
-                              nullptr, &surface_) != VK_SUCCESS) {
+  if (glfwCreateWindowSurface(instance_.instance(), &nativeWindow, nullptr,
+                              &surface_) != VK_SUCCESS) {
     VKR_CORE_ERROR("Failed to create window surface!");
   }
 
@@ -38,7 +40,7 @@ Surface::Surface(const Instance &instance, const Window &window)
   }
   VkAndroidSurfaceCreateInfoKHR info{};
   info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
-  info.window = window.nativeWindow();
+  info.window = &nativeWindow;
   const auto result = create(instance_.instance(), &info, nullptr, &surface_);
   if (result != VK_SUCCESS) {
     VKR_CORE_ERROR("Failed to create Android Vulkan surface: {}",

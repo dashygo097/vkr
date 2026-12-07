@@ -32,20 +32,29 @@ constexpr char fullscreenViewportName[] = "Fullscreen Viewport";
 constexpr auto anyPopup =
     ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel;
 
-void checkVkResult(VkResult err) {
-  if (err == VK_SUCCESS) {
+void checkVkResult(VkResult result) noexcept {
+  if (result == VK_SUCCESS) {
     return;
   }
 
-  std::fprintf(stderr, "[vulkan] Error: VkResult = %d\n", err);
-  if (err < 0) {
+  const bool fatal = result < VK_SUCCESS;
+  try {
+    auto &logger = Logger::getUiLogger();
+    logger->log(fatal ? spdlog::level::critical : spdlog::level::trace,
+                "ImGui Vulkan VkResult: {}", static_cast<int>(result));
+    if (fatal) {
+      logger->flush();
+    }
+  } catch (...) {
+  }
+  if (fatal) {
     std::abort();
   }
 }
 
 } // namespace
 
-UI::UI(const core::Window &window, const core::Instance &instance,
+UI::UI(core::Window &window, const core::Instance &instance,
        const core::Device &device, scene::Scene &scene,
        const util::AssetSystem &assetSystem, scene::Camera &camera,
        const util::InputTracer &input, util::Timer &timer)
@@ -94,7 +103,7 @@ void UI::create() {
   destroy();
 
   try {
-    VKR_UI_INFO("Initializing ImGui UI...");
+    VKR_UI_DEBUG("Initializing ImGui UI...");
     IMGUI_CHECKVERSION();
 
     context_.reset(ImGui::CreateContext());
@@ -142,7 +151,7 @@ void UI::create() {
                         *inspector_panel_};
 
     created_ = true;
-    VKR_UI_INFO("ImGui UI initialized successfully.");
+    VKR_UI_DEBUG("ImGui UI initialized successfully.");
   } catch (...) {
     destroy();
     throw;
@@ -163,12 +172,12 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
   ImGui::SetCurrentContext(context_.get());
   try {
 #ifdef VKR_WINDOW_BACKEND_SDL3
-    if (!ImGui_ImplSDL3_InitForVulkan(window_.nativeWindow())) {
+    if (!ImGui_ImplSDL3_InitForVulkan(&window_.nativeWindow())) {
       VKR_UI_ERROR("Failed to initialize the ImGui SDL3 backend");
     }
     platform_initialized_ = true;
     platform_events_ = core::Window::observeEvents(
-        *window_.nativeWindow(), [this](const SDL_Event &event) -> void {
+        window_.nativeWindow(), [this](const SDL_Event &event) -> void {
           auto *previousContext = ImGui::GetCurrentContext();
           ImGui::SetCurrentContext(context_.get());
           ImGui_ImplSDL3_ProcessEvent(&event);
@@ -178,12 +187,12 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
       VKR_UI_ERROR("Failed to subscribe to SDL window events");
     }
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-    if (!ImGui_ImplGlfw_InitForVulkan(window_.nativeWindow(), true)) {
+    if (!ImGui_ImplGlfw_InitForVulkan(&window_.nativeWindow(), true)) {
       VKR_UI_ERROR("Failed to initialize the ImGui GLFW backend");
     }
     platform_initialized_ = true;
 #elif defined(VKR_WINDOW_BACKEND_ANDROID)
-    if (!ImGui_ImplAndroid_Init(window_.nativeWindow())) {
+    if (!ImGui_ImplAndroid_Init(&window_.nativeWindow())) {
       VKR_UI_ERROR("Failed to initialize the ImGui Android backend");
     }
     platform_initialized_ = true;
@@ -732,14 +741,14 @@ void UI::renderWorkspacePanels(VkDescriptorSet viewportTexture) {
 
 void UI::updateTheme() {
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  auto *window = window_.nativeWindow();
+  auto *window = &window_.nativeWindow();
   const float displayScale = SDL_GetWindowDisplayScale(window);
   const float pixelDensity = SDL_GetWindowPixelDensity(window);
   const float reportedScale =
       pixelDensity > 0.0f ? displayScale / pixelDensity : 1.0f;
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
   const float reportedScale =
-      ImGui_ImplGlfw_GetContentScaleForWindow(window_.nativeWindow());
+      ImGui_ImplGlfw_GetContentScaleForWindow(&window_.nativeWindow());
 #elif defined(VKR_WINDOW_BACKEND_ANDROID)
   constexpr float reportedScale = 1.0f;
 #endif

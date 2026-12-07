@@ -97,14 +97,12 @@ void PresentPass::record() {
     VKR_EXEC_ERROR("PresentPass recorded before create");
   }
 
-  executor_.beginProfileScope(name());
   executor_.beginRendering(target_, presentation_.imageIndex());
-  executor_.setViewportAndScissor(target_.extent());
-  executor_.bindPipeline(pipeline_, descriptor_sets_.at(executor_.frameIndex()),
-                         0);
-  executor_.drawFullscreenTriangle();
+  executor_.bindPipeline(pipeline_);
+  executor_.bindDescriptorSet(pipeline_, 0,
+                              descriptor_sets_.at(executor_.frameSlot()));
+  executor_.draw(3);
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 } // namespace vkr::exec

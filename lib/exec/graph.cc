@@ -331,9 +331,17 @@ void Graph::record() {
                         static_cast<VkAccessFlags>(barrier.dstAccessMask));
     }
   };
+  const auto profiler = executor_.profiler_;
   for (const size_t index : ordered_passes_) {
     recordBarrier(barriers_[index]);
-    passes_[index]->record();
+    auto &pass = *passes_[index];
+    if (profiler) {
+      profiler->get().beginScope(executor_.commandBuffer(), pass.name());
+    }
+    pass.record();
+    if (profiler) {
+      profiler->get().endScope(executor_.commandBuffer());
+    }
   }
   recordBarrier(barriers_.back());
 }

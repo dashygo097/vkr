@@ -139,8 +139,7 @@ void OverlayPass::record() {
     VKR_EXEC_ERROR("OverlayPass '{}' selected mesh has no line indices",
                    name());
   }
-  executor_.beginProfileScope(name());
-  const auto &output = target(executor_.frameIndex());
+  const auto &output = target(executor_.frameSlot());
   const auto &pipelineDesc = pipeline_->desc();
   VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT;
   if (pipelineDesc.depthFormat != VK_FORMAT_UNDEFINED) {
@@ -149,12 +148,10 @@ void OverlayPass::record() {
   if (pipelineDesc.stencilFormat != VK_FORMAT_UNDEFINED) {
     aspects |= VK_IMAGE_ASPECT_STENCIL_BIT;
   }
-  executor_.beginRendering(output, {}, {}, VK_ATTACHMENT_LOAD_OP_LOAD, aspects);
-  executor_.setViewportAndScissor(output.extent());
+  executor_.beginRendering(output, VK_ATTACHMENT_LOAD_OP_LOAD, aspects);
   bindPipeline();
   drawMesh(mesh_->get(), instances_, std::cref(*line_indices_));
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 auto OverlayPass::validateTargets() const -> VkFormat {

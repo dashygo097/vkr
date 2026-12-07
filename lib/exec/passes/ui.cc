@@ -63,17 +63,14 @@ void UiPass::record() {
     VKR_EXEC_ERROR("UiPass '{}' recorded before create", name());
   }
 
-  executor_.beginProfileScope(name());
-  const auto frame = executor_.frameIndex();
+  const auto frame = executor_.frameSlot();
   const auto commandBuffer = executor_.commandBuffer();
   auto &set = viewport_sets_.at(frame);
   set.update();
   ui_.prepare(frame, commandBuffer);
   executor_.beginRendering(target_, presentation_.imageIndex());
-  executor_.setViewportAndScissor(target_.extent());
   ui_.render(commandBuffer, set.set());
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 } // namespace vkr::exec

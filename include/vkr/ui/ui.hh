@@ -67,7 +67,7 @@ struct UiSnapshot {
 
 class UI {
 public:
-  explicit UI(const core::Window &window, const core::Instance &instance,
+  explicit UI(core::Window &window, const core::Instance &instance,
               const core::Device &device, scene::Scene &scene,
               const util::AssetSystem &assetSystem, scene::Camera &camera,
               const util::InputTracer &input, util::Timer &timer);
@@ -136,7 +136,7 @@ private:
   void render(VkCommandBuffer commandBuffer, VkDescriptorSet viewportTexture);
 
   // dependencies
-  const core::Window &window_;
+  core::Window &window_;
   const core::Instance &instance_;
   const core::Device &device_;
   scene::Scene &scene_;

@@ -56,7 +56,7 @@ void ComputeApplication::initVulkan() {
   ctx.commandPool.queueRole = core::CommandQueueRole::Compute;
 
   if (!ctx.isValid()) {
-    VKR_CORE_ERROR("invalid compute app config");
+    VKR_EXEC_ERROR("invalid compute app config");
   }
 
   asset_system_ = std::make_unique<util::AssetSystem>();
@@ -68,7 +68,7 @@ void ComputeApplication::initVulkan() {
   device_ = std::make_unique<core::Device>(*instance_);
   device_->update(ctx.device);
   if (!device_->supportsCompute()) {
-    VKR_CORE_ERROR("compute application requires compute queue support");
+    VKR_EXEC_ERROR("compute application requires compute queue support");
   }
 
   command_pool_ = std::make_unique<core::CommandPool>(*device_);
@@ -91,16 +91,16 @@ auto ComputeApplication::execute(bool capture) -> ProfileReport {
     executor_->clearProfiler();
   }
 
-  executor_->begin();
+  executor_->beginRecording();
   if (capture) {
     timer_->reset();
+    profiler_->beginScope(executor_->commandBuffer(), "compute_graph");
   }
-  executor_->beginProfileScope("compute_graph");
   graph_->record();
-  executor_->endProfileScope();
 
   double recordMs = 0.0;
   if (capture) {
+    profiler_->endScope(executor_->commandBuffer());
     timer_->update();
     recordMs = timer_->elapsedMilliseconds();
     timer_->reset();

@@ -6,7 +6,7 @@ namespace vkr::pipe {
 void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
   const auto &images = swapchain_.images();
   if (images.empty()) {
-    VKR_RES_ERROR("SwapchainTarget requires a created swapchain");
+    VKR_PIPE_ERROR("SwapchainTarget requires a created swapchain");
   }
 
   std::vector<std::unique_ptr<res::ImageView>> views;
@@ -22,7 +22,7 @@ void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
     auto attachment = *desc.depthStencil;
     attachment.extent = extent();
     if ((attachment.usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0) {
-      VKR_RES_ERROR(
+      VKR_PIPE_ERROR(
           "SwapchainTarget requires a depth/stencil format and usage");
     }
     depthStencil = std::make_unique<Attachment>(device_);
@@ -43,13 +43,13 @@ void SwapchainTarget::destroy() noexcept {
 auto SwapchainTarget::imageView(size_t index) const -> VkImageView {
   if (view_swapchain_ == VK_NULL_HANDLE ||
       view_swapchain_ != swapchain_.swapchain()) {
-    VKR_RES_ERROR(
+    VKR_PIPE_ERROR(
         "SwapchainTarget views must be created for the current swapchain");
   }
   return views_.at(index)->imageView();
 }
 
-auto SwapchainTarget::colorInfo(size_t index, VkClearColorValue clear) const
+auto SwapchainTarget::colorInfo(size_t index) const
     -> VkRenderingAttachmentInfo {
   VkRenderingAttachmentInfo info{};
   info.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -57,13 +57,13 @@ auto SwapchainTarget::colorInfo(size_t index, VkClearColorValue clear) const
   info.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   info.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
   info.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  info.clearValue.color = clear;
+  info.clearValue.color = desc_.colorClear;
   return info;
 }
 
 auto SwapchainTarget::depthStencil() const -> const Attachment & {
   if (!depth_stencil_) {
-    VKR_RES_ERROR("SwapchainTarget has no depth/stencil attachment");
+    VKR_PIPE_ERROR("SwapchainTarget has no depth/stencil attachment");
   }
   return *depth_stencil_;
 }

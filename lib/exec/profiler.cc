@@ -97,7 +97,7 @@ void Profiler::create() {
   }
 
   if (!desc_.enableGpuTimestamps) {
-    VKR_EXEC_INFO("Device profiler disabled by config");
+    VKR_EXEC_DEBUG("Device profiler disabled by config");
     return;
   }
 
@@ -139,8 +139,8 @@ void Profiler::create() {
   }
 
   enabled_ = true;
-  VKR_EXEC_INFO("Device profiler enabled: maxScopes={}, timestampPeriod={} ns",
-                desc_.maxScopes, timestamp_period_);
+  VKR_EXEC_DEBUG("Device profiler enabled: maxScopes={}, timestampPeriod={} ns",
+                 desc_.maxScopes, timestamp_period_);
 }
 
 void Profiler::destroy() noexcept {

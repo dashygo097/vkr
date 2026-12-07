@@ -8,6 +8,8 @@ namespace vkr::pipe {
 
 struct SwapchainTargetDesc {
   std::optional<AttachmentDesc> depthStencil{};
+  VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
+  VkClearDepthStencilValue depthClear{1.0f, 0};
 
   [[nodiscard]] static auto colorDepth(VkFormat depthFormat)
       -> SwapchainTargetDesc {
@@ -40,8 +42,7 @@ public:
     return swapchain_.images().at(index);
   }
   [[nodiscard]] auto imageView(size_t index) const -> VkImageView;
-  [[nodiscard]] auto colorInfo(size_t index, VkClearColorValue clear) const
-      -> VkRenderingAttachmentInfo;
+  [[nodiscard]] auto colorInfo(size_t index) const -> VkRenderingAttachmentInfo;
   [[nodiscard]] auto hasDepthStencil() const noexcept -> bool {
     return depth_stencil_ != nullptr;
   }

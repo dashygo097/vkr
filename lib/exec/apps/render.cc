@@ -31,7 +31,7 @@ void RenderApplication::initVulkan() {
   ctx.commandPool.queueRole = core::CommandQueueRole::Graphics;
 
   if (!ctx.isValid()) {
-    VKR_CORE_ERROR("invalid app config");
+    VKR_EXEC_ERROR("invalid app config");
   }
 
   // asset
@@ -39,22 +39,25 @@ void RenderApplication::initVulkan() {
   asset_system_->update(ctx.asset);
 
   // window
-  window_ = std::make_unique<core::Window>();
-  window_->update(ctx.window);
+  window_.update(ctx.window);
+  window_.waitUntilDrawable();
 
   // input
-  input_tracer_ = std::make_unique<util::InputTracer>(window_->nativeWindow());
+  input_tracer_ = std::make_unique<util::InputTracer>(&window_.nativeWindow());
   input_tracer_->installCallbacks();
 
   // timer and camera
   timer_ = std::make_unique<util::Timer>();
   camera_ = std::make_unique<scene::Camera>(*timer_, *input_tracer_);
-  camera_->update(ctx.camera);
+  auto cameraDesc = ctx.camera;
+  if (cameraDesc.aspectRatio == 0.0f) {
+    cameraDesc.aspectRatio = window_.ratio();
+  }
+  camera_->update(cameraDesc);
 
   const auto saved = loadSnapshot();
   if (saved) {
-    window_->restore(saved->window);
-    (void)window_->consumeFramebufferResized();
+    window_.restore(saved->window);
     camera_->restore(saved->camera);
   }
 
@@ -63,18 +66,23 @@ void RenderApplication::initVulkan() {
   instance_->update(ctx.instance);
 
   // surface
-  surface_ = std::make_unique<core::Surface>(*instance_, *window_);
+  surface_ = std::make_unique<core::Surface>(*instance_, window_);
 
   // device
   device_ = std::make_unique<core::Device>(*instance_, *surface_);
   device_->update(ctx.device);
   if (!device_->supportsGraphics() || !device_->supportsPresent()) {
-    VKR_CORE_ERROR("rendering requires graphics and present queue support");
+    VKR_EXEC_ERROR("rendering requires graphics and present queue support");
   }
 
   // swapchain
   swapchain_ = std::make_unique<core::Swapchain>(*surface_, *device_);
-  swapchain_->update(ctx.swapchain, {window_->width(), window_->height()});
+  auto swapchainDesc = ctx.swapchain;
+  if (swapchainDesc.extent.width == 0 || swapchainDesc.extent.height == 0) {
+    swapchainDesc.extent = {window_.width(), window_.height()};
+  }
+  swapchain_->update(swapchainDesc);
+  (void)window_.consumeFramebufferResized();
 
   // command pool
   command_pool_ = std::make_unique<core::CommandPool>(*device_);
@@ -98,7 +106,7 @@ void RenderApplication::initVulkan() {
   createResources();
 
   if (ctx.ui) {
-    ui_ = std::make_unique<ui::UI>(*window_, *instance_, *device_, *scene_,
+    ui_ = std::make_unique<ui::UI>(window_, *instance_, *device_, *scene_,
                                    *asset_system_, *camera_, *input_tracer_,
                                    *timer_);
     ui_->update(*ctx.ui);
@@ -147,19 +155,19 @@ void RenderApplication::createGraph() {
 
 void RenderApplication::mainLoop() {
   timer_->start();
-  while (!window_->shouldClose() && !shouldClose()) {
+  while (!window_.shouldClose() && !shouldClose()) {
     timer_->beginFrame();
     input_tracer_->beginFrame();
 
-    window_->pollEvents();
-    if (window_->shouldClose()) {
+    window_.pollEvents();
+    if (window_.shouldClose()) {
       break;
     }
     input_tracer_->update();
 
-    if (window_->consumeFramebufferResized()) {
+    if (window_.consumeFramebufferResized()) {
       recreateSwapchain();
-      if (window_->shouldClose()) {
+      if (window_.shouldClose()) {
         break;
       }
     }
@@ -187,16 +195,16 @@ void RenderApplication::drawFrame() {
     camera_->track();
   }
   onDraw();
-  executor_->beginProfileScope("render_graph");
+  profiler_->beginScope(executor_->commandBuffer(), "render_graph");
   graph_->record();
-  executor_->endProfileScope();
+  profiler_->endScope(executor_->commandBuffer());
 
   const auto presented = presentation_->present();
   const auto report = profiler_ ? profiler_->collect() : ProfileReport{};
   if (ctx.profiler.logReport && !report.gpuSamples.empty()) {
-    VKR_EXEC_INFO("Device profile report:");
+    VKR_EXEC_TRACE("Device profile report:");
     for (const auto &sample : report.gpuSamples) {
-      VKR_EXEC_INFO("  {}: {:.6f} ms", sample.name, sample.milliseconds);
+      VKR_EXEC_TRACE("  {}: {:.6f} ms", sample.name, sample.milliseconds);
     }
   }
 
@@ -222,10 +230,10 @@ void RenderApplication::handlePresentationResult(VkResult result) {
 
 void RenderApplication::recreateSwapchain() {
   device_->waitIdle();
-  window_->waitUntilDrawable();
-  (void)window_->consumeFramebufferResized();
+  window_.waitUntilDrawable();
+  (void)window_.consumeFramebufferResized();
 
-  if (window_->shouldClose()) {
+  if (window_.shouldClose()) {
     return;
   }
 
@@ -236,7 +244,7 @@ void RenderApplication::recreateSwapchain() {
   graph_.reset();
   presentation_.reset();
 
-  swapchain_->recreate({window_->width(), window_->height()});
+  swapchain_->recreate({window_.width(), window_.height()});
 
   presentation_ = std::make_unique<Presentation>(*executor_, *swapchain_);
 
@@ -245,9 +253,7 @@ void RenderApplication::recreateSwapchain() {
 
 auto RenderApplication::snapshot() const -> RenderAppSnapshot {
   RenderAppSnapshot saved;
-  if (window_) {
-    saved.window = window_->snapshot();
-  }
+  saved.window = window_.snapshot();
   if (camera_ && camera_->valid()) {
     saved.camera = camera_->snapshot();
   }

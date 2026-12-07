@@ -34,7 +34,7 @@ auto ShaderCompiler::compileGlsl(const GlslCompileDesc &desc)
     options.SetWarningsAsErrors();
   }
 
-  VKR_UTIL_INFO("Compiling shader: {}", desc.label);
+  VKR_UTIL_DEBUG("Compiling shader: {}", desc.label);
 
   auto compiled = compiler.CompileGlslToSpv(
       source, desc.stage, desc.label.c_str(), desc.entryPoint.c_str(), options);
@@ -42,7 +42,6 @@ auto ShaderCompiler::compileGlsl(const GlslCompileDesc &desc)
   if (compiled.GetCompilationStatus() != shaderc_compilation_status_success) {
     result.success = false;
     result.error = compiled.GetErrorMessage();
-    VKR_UTIL_WARN("Shader compilation failed: {}", result.error);
     return result;
   }
 

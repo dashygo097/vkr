@@ -40,22 +40,17 @@ struct RenderAppDesc {
   scene::CameraDesc camera{};
   std::optional<ui::UiDesc> ui{};
 
-  uint32_t framesInFlight{0};
+  uint32_t framesInFlight{2};
 
   [[nodiscard]] static auto
   windowed(std::string appName, std::string windowTitle, uint32_t width = 1200,
            uint32_t height = 900, uint32_t framesInFlight = 2)
       -> RenderAppDesc {
     RenderAppDesc desc{};
-    desc.window = {
-        .title = std::move(windowTitle),
-        .width = width,
-        .height = height,
-    };
-    desc.instance = {
-        .name = std::move(appName),
-        .version = VK_MAKE_VERSION(1, 0, 0),
-    };
+    desc.instance.name = std::move(appName);
+    desc.window.title = std::move(windowTitle);
+    desc.window.width = width;
+    desc.window.height = height;
     desc.framesInFlight = framesInFlight;
     return desc;
   }
@@ -111,20 +106,9 @@ protected:
     return *asset_system_;
   }
 
-  [[nodiscard]] auto window() -> core::Window & {
-    if (!window_) {
-      VKR_EXEC_ERROR(
-          "RenderApplication::window() requested before initialization");
-    }
-    return *window_;
-  }
-
-  [[nodiscard]] auto window() const -> const core::Window & {
-    if (!window_) {
-      VKR_EXEC_ERROR(
-          "RenderApplication::window() requested before initialization");
-    }
-    return *window_;
+  [[nodiscard]] auto window() noexcept -> core::Window & { return window_; }
+  [[nodiscard]] auto window() const noexcept -> const core::Window & {
+    return window_;
   }
 
   [[nodiscard]] auto instance() -> core::Instance & {
@@ -352,7 +336,7 @@ protected:
 private:
   // components
   std::unique_ptr<util::AssetSystem> asset_system_{};
-  std::unique_ptr<core::Window> window_{};
+  core::Window window_{};
   std::unique_ptr<core::Instance> instance_{};
   std::unique_ptr<core::Surface> surface_{};
   std::unique_ptr<core::Device> device_{};

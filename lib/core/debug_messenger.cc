@@ -2,32 +2,39 @@
 #include "vkr/logger.hh"
 
 namespace vkr::core {
-DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
-  VKR_CORE_INFO("Creating Debug Messenger...");
 
+DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
   VkDebugUtilsMessengerCreateInfoEXT createInfo{};
   populateCreateInfo(createInfo);
 
-  auto func = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
-      vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"));
-
-  if (func &&
-      func(instance_, &createInfo, nullptr, &vk_messenger_) != VK_SUCCESS) {
-    VKR_CORE_ERROR("failed to create debug messenger!");
+  const auto createDebugUtilsMessenger =
+      reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+          vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
+  if (!createDebugUtilsMessenger) {
+    VKR_CORE_WARN("Vulkan debug messenger is unavailable");
+    return;
   }
 
-  VKR_CORE_INFO("Debug Messenger created successfully.");
+  const auto result = createDebugUtilsMessenger(instance_, &createInfo, nullptr,
+                                                &vk_messenger_);
+  if (result != VK_SUCCESS) {
+    VKR_CORE_ERROR("Failed to create Vulkan debug messenger. VkResult: {}",
+                   static_cast<int>(result));
+  }
+  VKR_CORE_DEBUG("Vulkan debug messenger created");
 }
 
 DebugMessenger::~DebugMessenger() {
-  auto func = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
-      vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
-
-  if (func && vk_messenger_ != VK_NULL_HANDLE) {
-    func(instance_, vk_messenger_, nullptr);
+  if (vk_messenger_ == VK_NULL_HANDLE) {
+    return;
   }
+  const auto destroyDebugUtilsMessenger =
+      reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+          vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
 
-  vk_messenger_ = VK_NULL_HANDLE;
+  if (destroyDebugUtilsMessenger) {
+    destroyDebugUtilsMessenger(instance_, vk_messenger_, nullptr);
+  }
 }
 
 void DebugMessenger::populateCreateInfo(
@@ -44,21 +51,32 @@ void DebugMessenger::populateCreateInfo(
   createInfo.pUserData = nullptr;
 }
 
-VKAPI_ATTR auto VKAPI_CALL DebugMessenger::debugCallback(
-    VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-    VkDebugUtilsMessageTypeFlagsEXT type,
-    const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData, void *pUserData)
-    -> VkBool32 {
-  if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
-    VKR_CORE_ERROR("{}", pCallbackData->pMessage);
-  } else if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
-    VKR_CORE_WARN("{}", pCallbackData->pMessage);
-  } else if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) {
-    VKR_CORE_INFO("{}", pCallbackData->pMessage);
-  } else {
-    VKR_CORE_TRACE("{}", pCallbackData->pMessage);
+VKAPI_ATTR auto VKAPI_CALL
+DebugMessenger::debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                              VkDebugUtilsMessageTypeFlagsEXT,
+                              const VkDebugUtilsMessengerCallbackDataEXT *data,
+                              void *) noexcept -> VkBool32 {
+  auto level = spdlog::level::trace;
+  switch (severity) {
+  case VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT:
+    level = spdlog::level::err;
+    break;
+  case VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT:
+    level = spdlog::level::warn;
+    break;
+  case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:
+    level = spdlog::level::info;
+    break;
+  default:
+    break;
+  }
+
+  try {
+    Logger::getCoreLogger()->log(level, spdlog::string_view_t{data->pMessage});
+  } catch (...) {
   }
 
   return VK_FALSE;
 }
+
 } // namespace vkr::core

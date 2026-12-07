@@ -38,7 +38,11 @@ void GraphicsPass::destroyGraphics() noexcept {
 }
 
 void GraphicsPass::bindPipeline() {
-  executor_.bindPipeline(*pipeline_, descriptorSets());
+  executor_.bindPipeline(*pipeline_);
+  uint32_t setIndex = 0;
+  for (auto &set : descriptorSets()) {
+    executor_.bindDescriptorSet(*pipeline_, setIndex++, set);
+  }
 }
 
 auto GraphicsPass::validateMesh(

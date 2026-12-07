@@ -45,12 +45,6 @@ private:
         });
     scene().createUniformBuffer<UniformBuffer3DObject>("skybox", {});
 
-    VertexImportDesc vertexImport{};
-    vertexImport
-        .attribute(VertexSemantic::Position, VK_FORMAT_R32G32B32_SFLOAT,
-                   offsetof(Vertex3D, pos))
-        .attribute(VertexSemantic::Color, VK_FORMAT_R32G32B32_SFLOAT,
-                   offsetof(Vertex3D, color));
     for (const char *part : CornellBoxParts) {
       std::string path = "objects/cornellbox/";
       path += part;
@@ -58,8 +52,7 @@ private:
 
       std::string meshName = "cornellbox.";
       meshName += part;
-      scene().loadMesh<Vertex3D>(std::move(meshName), resolve(path),
-                                 vertexImport);
+      scene().loadMesh<Vertex3D>(std::move(meshName), resolve(path));
     }
 
     scene().createUniformBuffer<UniformBuffer3DObject>("cornellbox", {});
@@ -122,7 +115,7 @@ private:
   }
 
   void onDraw() override {
-    const uint32_t frameIndex = executor().frameIndex();
+    const uint32_t frameIndex = executor().frameSlot();
     const auto &viewport = ui().viewport();
     camera().aspect(ui().layoutMode() == vkr::ui::LayoutMode::Standard &&
                             viewport.height > 0.0f
@@ -145,7 +138,6 @@ private:
         .movementSpeed = 5.0f,
         .mouseSensitivity = 0.5f,
         .fov = 50.0f,
-        .aspectRatio = ctx.window.ratio(),
         .pos = {2.78f, 2.75f, -7.0f},
         .yaw = 90.0f,
     };

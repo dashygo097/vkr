@@ -1,4 +1,5 @@
 #include "vkr/logger.hh"
+#include "spdlog/common.h"
 #include <spdlog/pattern_formatter.h>
 #ifdef VKR_WINDOW_BACKEND_ANDROID
 #include <spdlog/sinks/android_sink.h>
@@ -19,7 +20,7 @@ std::shared_ptr<spdlog::logger> Logger::scene_logger_;
 std::shared_ptr<spdlog::logger> Logger::ui_logger_;
 std::shared_ptr<spdlog::logger> Logger::ml_logger_;
 
-void Logger::init() {
+void Logger::initialize() {
   static std::once_flag once;
 
   std::call_once(once, []() -> void {
@@ -63,60 +64,68 @@ void Logger::init() {
         std::make_shared<spdlog::logger>("ui   ", sinks.begin(), sinks.end());
     ml_logger_ =
         std::make_shared<spdlog::logger>("ml   ", sinks.begin(), sinks.end());
-
-    util_logger_->set_level(spdlog::level::trace);
-    core_logger_->set_level(spdlog::level::trace);
-    resource_logger_->set_level(spdlog::level::trace);
-    pipeline_logger_->set_level(spdlog::level::trace);
-    exec_logger_->set_level(spdlog::level::trace);
-    scene_logger_->set_level(spdlog::level::trace);
-    ui_logger_->set_level(spdlog::level::trace);
-    ml_logger_->set_level(spdlog::level::trace);
   });
 }
 
+void Logger::init(spdlog::level::level_enum log_level) {
+  initialize();
+  static std::mutex levelMutex;
+  const std::scoped_lock lock(levelMutex);
+  for (const auto &logger :
+       {util_logger_, core_logger_, resource_logger_, pipeline_logger_,
+        exec_logger_, scene_logger_, ui_logger_, ml_logger_}) {
+    logger->set_level(log_level);
+  }
+}
+
+void Logger::fail(spdlog::logger &logger, const std::string &message) {
+  logger.log(spdlog::level::err,
+             spdlog::string_view_t{message.data(), message.size()});
+  throw std::runtime_error(message);
+}
+
 auto Logger::getUiSink() -> std::shared_ptr<UiLogSink> & {
-  init();
+  initialize();
   return ui_sink_;
 }
 
 auto Logger::getUtilLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return util_logger_;
 }
 
 auto Logger::getCoreLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return core_logger_;
 }
 
 auto Logger::getResourceLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return resource_logger_;
 }
 
 auto Logger::getPipelineLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return pipeline_logger_;
 }
 
 auto Logger::getExecLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return exec_logger_;
 }
 
 auto Logger::getSceneLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return scene_logger_;
 }
 
 auto Logger::getUiLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return ui_logger_;
 }
 
 auto Logger::getMlLogger() -> std::shared_ptr<spdlog::logger> & {
-  init();
+  initialize();
   return ml_logger_;
 }
 

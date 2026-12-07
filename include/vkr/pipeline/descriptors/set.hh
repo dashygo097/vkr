@@ -51,6 +51,7 @@ public:
       -> DescriptorSet &;
   auto texture(uint32_t binding, const Attachment &attachment)
       -> DescriptorSet &;
+
   [[nodiscard]] auto set() const noexcept -> VkDescriptorSet { return set_; }
   [[nodiscard]] auto valid() const noexcept -> bool {
     return set_ != VK_NULL_HANDLE;

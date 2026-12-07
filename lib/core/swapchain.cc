@@ -72,20 +72,20 @@ Swapchain::Swapchain(const Surface &surface, const Device &device)
 
 Swapchain::~Swapchain() { destroy(); }
 
-void Swapchain::update(const SwapchainDesc &desc, VkExtent2D extent) {
+void Swapchain::update(const SwapchainDesc &desc) {
   if (!desc.isValid()) {
     VKR_CORE_ERROR("Invalid swapchain descriptor");
   }
   desc_ = desc;
   if (vk_swapchain_ == VK_NULL_HANDLE) {
-    create(extent);
+    create(desc.extent);
   } else {
-    recreate(extent);
+    recreate(desc.extent);
   }
 }
 
 void Swapchain::recreate(VkExtent2D extent) {
-  VKR_CORE_INFO("Recreating swapchain...");
+  VKR_CORE_DEBUG("Recreating swapchain...");
   destroy();
   create(extent);
 }
@@ -94,7 +94,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   if (!desc_.isValid()) {
     VKR_CORE_ERROR("Invalid swapchain descriptor");
   }
-  VKR_CORE_INFO("Creating swapchain...");
+  VKR_CORE_DEBUG("Creating swapchain...");
 
   VkSurfaceCapabilitiesKHR capabilities{};
   if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device_.physicalDevice(),
@@ -180,12 +180,12 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   createInfo.imageArrayLayers = 1;
   createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
-  uint32_t queueFamilyIndices[] = {device_.graphicsFamily(),
-                                   device_.presentFamily()};
+  std::array<uint32_t, 2> queueFamilyIndices = {device_.graphicsFamily(),
+                                                device_.presentFamily()};
   if (device_.graphicsFamily() != device_.presentFamily()) {
     createInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
-    createInfo.queueFamilyIndexCount = 2;
-    createInfo.pQueueFamilyIndices = queueFamilyIndices;
+    createInfo.queueFamilyIndexCount = queueFamilyIndices.size();
+    createInfo.pQueueFamilyIndices = queueFamilyIndices.data();
   } else {
     createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   }

@@ -19,10 +19,10 @@ void AssetSystem::update(const AssetDesc &desc) {
   }
   desc_ = std::move(resolved);
 
-  VKR_UTIL_INFO(
+  VKR_UTIL_DEBUG(
       "Asset app root: {}",
       std::filesystem::path(desc_.appRoot).lexically_normal().string());
-  VKR_UTIL_INFO(
+  VKR_UTIL_DEBUG(
       "Asset user root: {}",
       std::filesystem::path(desc_.userRoot).lexically_normal().string());
 }

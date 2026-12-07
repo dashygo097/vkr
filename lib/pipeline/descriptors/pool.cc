@@ -28,8 +28,8 @@ void DescriptorPool::create() {
     }
   }
 
-  VKR_PIPE_INFO("Creating descriptor pool(maxSets={}, poolSizes={})",
-                desc_.maxSets, desc_.poolSizes.size());
+  VKR_PIPE_DEBUG("Creating descriptor pool(maxSets={}, poolSizes={})",
+                 desc_.maxSets, desc_.poolSizes.size());
 
   VkDescriptorPoolCreateInfo poolInfo{};
   poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -46,7 +46,7 @@ void DescriptorPool::create() {
                    static_cast<int>(result));
   }
 
-  VKR_PIPE_INFO("Descriptor pool created successfully.");
+  VKR_PIPE_DEBUG("Descriptor pool created successfully.");
 }
 
 void DescriptorPool::destroy() {

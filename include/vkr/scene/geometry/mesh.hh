@@ -79,8 +79,10 @@ public:
     }
   }
   void load(const std::filesystem::path &path, const VertexImportDesc &desc) {
+    VertexImporter importer;
+    importer.update(desc);
     const auto source = util::loadObj(path);
-    const auto vertices = desc.pack<VBOType>(source.vertices);
+    const auto vertices = importer.pack<VBOType>(source.vertices);
     load(vertices, source.indices);
   }
 
@@ -137,7 +139,7 @@ private:
 
   void checkDataLoaded() {
     if (!vertex_buffer_ || !index_buffer_) {
-      VKR_RES_ERROR("Vertex or index buffer is not initialized!");
+      VKR_SCENE_ERROR("Vertex or index buffer is not initialized!");
     }
   }
 };

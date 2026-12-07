@@ -13,10 +13,12 @@ InputTracer::InputTracer(core::NativeWindow *window) : window_(window) {
     glfwGetCursorPos(window_, &cursor_position_.x, &cursor_position_.y);
     previous_cursor_position_ = cursor_position_;
   }
+
 #elif defined(VKR_WINDOW_BACKEND_SDL3)
   update();
   previous_cursor_position_ = cursor_position_;
   cursor_delta_ = {};
+
 #endif
 }
 

@@ -6,12 +6,11 @@ namespace vkr::scene {
 
 IndexBuffer::IndexBuffer(const core::Device &device,
                          const core::CommandPool &commandPool)
-    : device_(device), command_pool_(commandPool),
-      target_(device) {}
+    : device_(device), command_pool_(commandPool), target_(device) {}
 
 void IndexBuffer::create() {
   if (indices_.empty()) {
-    VKR_RES_ERROR("Cannot create index buffer with no indices");
+    VKR_SCENE_ERROR("Cannot create index buffer with no indices");
   }
   max_index_ = *std::max_element(indices_.begin(), indices_.end());
 
@@ -24,9 +23,9 @@ void IndexBuffer::create() {
   staging.write(indices_.data(), bufferSize);
 
   target_.update(bufferSize,
-                  VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                 VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                     VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
   auto commands = command_pool_.allocate();
   commands.begin(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
@@ -58,11 +57,11 @@ void IndexBuffer::create() {
 
   if (vkQueueSubmit(command_pool_.queue(), 1, &submitInfo, VK_NULL_HANDLE) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to submit index upload command buffer");
+    VKR_SCENE_ERROR("Failed to submit index upload command buffer");
   }
 
   if (vkQueueWaitIdle(command_pool_.queue()) != VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to wait for index upload");
+    VKR_SCENE_ERROR("Failed to wait for index upload");
   }
 }
 

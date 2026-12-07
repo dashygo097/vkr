@@ -13,6 +13,8 @@ using namespace vkr::exec;
 using namespace vkr::res;
 
 auto main(int, char **) -> int {
+  vkr::Logger::init(spdlog::level::trace);
+
   // instance
   InstanceDesc instDesc{};
   instDesc.name = "softmax";
@@ -84,7 +86,7 @@ auto main(int, char **) -> int {
   graph.create();
 
   // execution
-  executor.begin();
+  executor.beginRecording();
   graph.record();
   executor.submitAndWait();
 

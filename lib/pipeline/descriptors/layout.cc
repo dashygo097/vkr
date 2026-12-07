@@ -21,8 +21,8 @@ void DescriptorSetLayout::create() {
   }
   destroy();
 
-  VKR_PIPE_INFO("Creating descriptor set layout({} bindings)",
-                desc_.bindings.size());
+  VKR_PIPE_DEBUG("Creating descriptor set layout({} bindings)",
+                 desc_.bindings.size());
 
   std::vector<VkDescriptorSetLayoutBinding> vkBindings{};
   vkBindings.reserve(desc_.bindings.size());
@@ -44,7 +44,7 @@ void DescriptorSetLayout::create() {
                    label_, static_cast<int>(result));
   }
 
-  VKR_PIPE_INFO("Descriptor set layout created successfully.");
+  VKR_PIPE_DEBUG("Descriptor set layout created successfully.");
 }
 
 void DescriptorSetLayout::destroy() {

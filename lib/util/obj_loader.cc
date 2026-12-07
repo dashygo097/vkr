@@ -92,8 +92,8 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
   if (result.vertices.empty() || result.indices.empty()) {
     VKR_UTIL_ERROR("OBJ '{}' contains no triangles", path.string());
   }
-  VKR_UTIL_INFO("Loaded OBJ '{}': {} vertices, {} indices", path.string(),
-                result.vertices.size(), result.indices.size());
+  VKR_UTIL_DEBUG("Loaded OBJ '{}': {} vertices, {} indices", path.string(),
+                 result.vertices.size(), result.indices.size());
   return result;
 }
 

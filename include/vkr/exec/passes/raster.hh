@@ -18,8 +18,6 @@ namespace vkr::exec {
 struct RasterPassDesc {
   pipe::OffscreenTargetDesc target{};
   std::vector<pipe::DescriptorSetLayoutDesc> descriptorLayouts{};
-  VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
-  VkClearDepthStencilValue depthClear{1.0f, 0};
   pipe::GraphicsPipelineDesc pipeline{};
 
   auto layout(uint32_t setIndex) -> pipe::DescriptorSetLayoutDesc & {
@@ -44,13 +42,13 @@ struct RasterPassDesc {
   }
 
   auto clearColor(float r, float g, float b, float a) -> RasterPassDesc & {
-    colorClear = {{r, g, b, a}};
+    target.colorClear = {{r, g, b, a}};
     return *this;
   }
 
   auto clearDepth(float depthValue = 1.0f, uint32_t stencil = 0)
       -> RasterPassDesc & {
-    depthClear = {depthValue, stencil};
+    target.depthClear = {depthValue, stencil};
     return *this;
   }
 

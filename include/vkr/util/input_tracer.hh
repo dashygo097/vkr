@@ -7,6 +7,8 @@
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
 #include <SDL3/SDL.h>
+#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#include <GLFW/glfw3.h>
 #elif defined(VKR_WINDOW_BACKEND_ANDROID)
 #include <android/input.h>
 #include <android/keycodes.h>

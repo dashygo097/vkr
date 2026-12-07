@@ -39,8 +39,9 @@ LoggingPanel::LoggingPanel()
     : UiComponent("Logging"), minimum_level_(spdlog::level::info) {}
 
 void LoggingPanel::render() {
-  constexpr std::array levels{"All levels", "Debug and up", "Info and up",
-                              "Warnings and up", "Errors only"};
+  constexpr std::array levels{"Trace and up", "Debug and up",
+                              "Info and up",  "Warnings and up",
+                              "Error and up", "Critical only"};
   auto &sink = vkr::Logger::getUiSink();
   const float panelWidth = ImGui::GetContentRegionAvail().x;
   const float fontSize = ImGui::GetFontSize();

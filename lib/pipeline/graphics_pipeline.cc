@@ -236,7 +236,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   version_ = std::move(next);
   ++revision_;
 
-  VKR_PIPE_INFO("Graphics pipeline '{}' created", desc_.name);
+  VKR_PIPE_DEBUG("Graphics pipeline '{}' created", desc_.name);
   return true;
 }
 

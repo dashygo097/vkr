@@ -4,6 +4,7 @@
 #include "vkr/core/command/pool.hh"
 #include "vkr/core/device.hh"
 #include "vkr/exec/profiler.hh"
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -41,37 +42,41 @@ public:
   Executor(const Executor &) = delete;
   auto operator=(const Executor &) -> Executor & = delete;
 
-  void begin();
-  // The executor supplies the command buffer and completion fence.
+  void beginRecording();
   void submit(const VkSubmitInfo &synchronization = {});
-  void submitAndWait();
   void wait();
-  void setProfiler(Profiler &profiler) noexcept;
-  void clearProfiler() noexcept;
-
-  [[nodiscard]] auto commandBuffer() const -> VkCommandBuffer;
-  [[nodiscard]] auto frameIndex() const noexcept -> uint32_t {
-    return frame_index_;
-  }
-  [[nodiscard]] auto framesInFlight() const noexcept -> uint32_t;
-  [[nodiscard]] auto queueFlags() const noexcept -> VkQueueFlags;
+  void submitAndWait(const VkSubmitInfo &synchronization = {});
 
   void beginRendering(const VkRenderingInfo &info);
   void beginRendering(const pipe::OffscreenTarget &target,
-                      VkClearColorValue color = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                      VkClearDepthStencilValue depthStencil = {1.0f, 0},
                       VkAttachmentLoadOp loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
                       VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT |
                                                    VK_IMAGE_ASPECT_DEPTH_BIT |
                                                    VK_IMAGE_ASPECT_STENCIL_BIT);
-  void beginRendering(const pipe::SwapchainTarget &target, uint32_t imageIndex,
-                      VkClearColorValue color = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                      VkClearDepthStencilValue depthStencil = {1.0f, 0});
+  void beginRendering(const pipe::SwapchainTarget &target,
+                      uint32_t swapchainImageIndex);
   void endRendering();
+  void setViewportAndScissor(VkExtent2D extent);
+
+  void bindPipeline(const pipe::GraphicsPipeline &pipeline);
+  void bindPipeline(const pipe::ComputePipeline &pipeline);
+  void bindDescriptorSet(const pipe::GraphicsPipeline &pipeline,
+                         uint32_t setIndex, pipe::DescriptorSet &set);
+  void bindDescriptorSet(const pipe::ComputePipeline &pipeline,
+                         uint32_t setIndex, pipe::DescriptorSet &set);
+
+  void bindVertexBuffer(uint32_t vertexBinding,
+                        const scene::IVertexBuffer &buffer,
+                        VkDeviceSize offset = 0);
+  void draw(uint32_t vertexCount, uint32_t instanceCount = 1,
+            uint32_t firstVertex = 0, uint32_t firstInstance = 0);
+  void drawIndexed(const scene::IndexBuffer &indexBuffer,
+                   uint32_t instanceCount = 1, uint32_t firstInstance = 0);
+  void dispatch(uint32_t groupCountX, uint32_t groupCountY,
+                uint32_t groupCountZ);
 
   void transitionImage(VkImage image, VkImageSubresourceRange range,
                        VkImageLayout oldLayout, VkImageLayout newLayout);
-
   void barrier(VkPipelineStageFlags sourceStage, VkAccessFlags sourceAccess,
                VkPipelineStageFlags destinationStage,
                VkAccessFlags destinationAccess);
@@ -80,28 +85,14 @@ public:
                VkPipelineStageFlags destinationStage,
                VkAccessFlags destinationAccess);
 
-  void bindPipeline(const pipe::GraphicsPipeline &pipeline);
-  void bindPipeline(const pipe::GraphicsPipeline &pipeline,
-                    pipe::DescriptorSet &set, uint32_t setIndex);
-  void bindPipeline(const pipe::GraphicsPipeline &pipeline,
-                    std::vector<pipe::DescriptorSet> &sets);
-  void bindPipeline(const pipe::ComputePipeline &pipeline);
-  void bindPipeline(const pipe::ComputePipeline &pipeline,
-                    pipe::DescriptorSet &set, uint32_t setIndex);
-  void bindPipeline(const pipe::ComputePipeline &pipeline,
-                    std::vector<pipe::DescriptorSet> &sets);
-  void dispatch(uint32_t groupCountX, uint32_t groupCountY,
-                uint32_t groupCountZ);
+  void setProfiler(Profiler &profiler) noexcept;
+  void clearProfiler() noexcept;
 
-  void setViewportAndScissor(VkExtent2D extent);
-
-  void bindVertexBuffer(uint32_t binding, const scene::IVertexBuffer &buffer,
-                        VkDeviceSize offset = 0);
-  void drawIndexed(const scene::IndexBuffer &indexBuffer,
-                   uint32_t instanceCount = 1, uint32_t firstInstance = 0);
-  void drawFullscreenTriangle();
-  void beginProfileScope(std::string_view name);
-  void endProfileScope();
+  [[nodiscard]] auto frameSlot() const noexcept -> uint32_t {
+    return frame_slot_;
+  }
+  [[nodiscard]] auto framesInFlight() const noexcept -> uint32_t;
+  [[nodiscard]] auto commandBuffer() const -> VkCommandBuffer;
 
 private:
   friend class Graph;
@@ -112,23 +103,22 @@ private:
   std::optional<std::reference_wrapper<Profiler>> profiler_{};
   std::vector<std::vector<std::shared_ptr<const void>>> pipelines_{};
   std::vector<core::CommandBuffer> command_buffers_{};
-  std::vector<VkDescriptorSet> bound_descriptors_{};
   std::vector<VkImageMemoryBarrier> rendering_end_barriers_{};
 
-  uint32_t frame_index_{0};
+  uint32_t frame_slot_{0};
   bool recording_{false};
   bool rendering_active_{false};
 
+  [[nodiscard]] auto queueFlags() const noexcept -> VkQueueFlags;
   void waitForFrame();
   void waitForPendingSubmissions() noexcept;
   void ensureRecording(std::string_view op) const;
   void bindPipeline(VkPipelineBindPoint point, VkPipeline pipeline,
                     VkPipelineLayout layout,
                     std::shared_ptr<const void> version);
-  void bindDescriptorSets(VkPipelineBindPoint point, VkPipelineLayout layout,
-                          uint32_t firstSet, pipe::DescriptorSet &set);
-  void bindDescriptorSets(VkPipelineBindPoint point, VkPipelineLayout layout,
-                          std::vector<pipe::DescriptorSet> &sets);
+  void bindDescriptorSet(VkPipelineBindPoint point, VkPipelineLayout layout,
+                         std::size_t setCount, uint32_t setIndex,
+                         pipe::DescriptorSet &set);
   void transitionImage(VkImageMemoryBarrier barrier,
                        VkImageLayout previousLayout);
   void beginTargetRendering(

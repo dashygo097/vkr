@@ -30,6 +30,6 @@ private:
   debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
                 VkDebugUtilsMessageTypeFlagsEXT messageType,
                 const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
-                void *pUserData) -> VkBool32;
+                void *pUserData) noexcept -> VkBool32;
 };
 } // namespace vkr::core

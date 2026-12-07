@@ -47,28 +47,24 @@ void FeedbackFullscreenPass::record() {
                    name());
   }
 
-  const uint32_t frameIndex = executor_.frameIndex();
+  const uint32_t frameIndex = executor_.frameSlot();
   const auto &writeTarget = target_->current(frameIndex);
 
-  executor_.beginProfileScope(name());
   if (!history_initialized_) {
-    executor_.beginRendering(target_->previous(frameIndex), desc_.colorClear,
-                             desc_.depthClear);
+    executor_.beginRendering(target_->previous(frameIndex));
     executor_.endRendering();
     history_initialized_ = true;
   } else if (executor_.framesInFlight() == 1) {
     copyHistory();
   }
-  executor_.beginRendering(writeTarget, desc_.colorClear, desc_.depthClear);
-  executor_.setViewportAndScissor(writeTarget.extent());
+  executor_.beginRendering(writeTarget);
 
   if (pipeline_ && pipeline_->valid()) {
     bindPipeline();
-    executor_.drawFullscreenTriangle();
+    executor_.draw(3);
   }
 
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 auto FeedbackFullscreenPass::history(uint32_t set, uint32_t binding,
@@ -80,7 +76,7 @@ auto FeedbackFullscreenPass::history(uint32_t set, uint32_t binding,
 }
 
 auto FeedbackFullscreenPass::target() const -> const pipe::OffscreenTarget & {
-  return target(executor_.frameIndex());
+  return target(executor_.frameSlot());
 }
 
 auto FeedbackFullscreenPass::target(uint32_t frameIndex) const
@@ -96,7 +92,7 @@ auto FeedbackFullscreenPass::target(uint32_t frameIndex) const
 
 auto FeedbackFullscreenPass::historyTarget() const
     -> const pipe::OffscreenTarget & {
-  return historyTarget(executor_.frameIndex());
+  return historyTarget(executor_.frameSlot());
 }
 
 auto FeedbackFullscreenPass::historyTarget(uint32_t frameIndex) const

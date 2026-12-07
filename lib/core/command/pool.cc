@@ -57,7 +57,7 @@ void CommandPool::update(const CommandPoolDesc &desc) {
   flags_ = desc.flags;
   queue_family_ = family;
   queue_ = queue;
-  VKR_CORE_INFO("Command pool created successfully.");
+  VKR_CORE_DEBUG("Command pool created successfully.");
 }
 
 CommandPool::~CommandPool() {

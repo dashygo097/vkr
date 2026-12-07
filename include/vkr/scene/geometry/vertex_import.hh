@@ -1,12 +1,11 @@
 #pragma once
 
+#include "vkr/pipeline/vertex_input.hh"
 #include "vkr/util/obj_loader.hh"
-#include <array>
 #include <cstddef>
-#include <cstring>
+#include <map>
 #include <type_traits>
 #include <vector>
-#include <vulkan/vulkan.h>
 
 namespace vkr::scene {
 
@@ -18,16 +17,19 @@ enum class VertexSemantic {
 };
 
 struct VertexImportDesc {
-  struct Attribute {
-    VertexSemantic semantic;
-    VkFormat format;
-    size_t offset;
-  };
+  pipe::VertexInputDesc input{};
+  std::map<uint32_t, VertexSemantic> attributes{};
 
-  std::vector<Attribute> attributes{};
+  auto attribute(VertexSemantic semantic, uint32_t location)
+      -> VertexImportDesc & {
+    attributes.insert_or_assign(location, semantic);
+    return *this;
+  }
+};
 
-  auto attribute(VertexSemantic semantic, VkFormat format, size_t offset)
-      -> VertexImportDesc &;
+class VertexImporter {
+public:
+  void update(const VertexImportDesc &desc);
 
   template <typename VertexType>
   [[nodiscard]] auto pack(const std::vector<util::ObjVertex> &source) const
@@ -39,34 +41,20 @@ struct VertexImportDesc {
     static_assert(std::is_default_constructible_v<VertexType>,
                   "Imported vertices must support value initialization");
 
-    const auto mappings = prepare(sizeof(VertexType));
     std::vector<VertexType> vertices(source.size());
-    for (size_t index = 0; index < source.size(); ++index) {
-      for (const auto &mapping : mappings) {
-        const auto bytes = encode(source[index], mapping);
-        std::memcpy(reinterpret_cast<std::byte *>(&vertices[index]) +
-                        mapping.attribute.offset,
-                    bytes.data(), mapping.components * mapping.componentBytes);
-      }
-    }
+    pack(source, reinterpret_cast<std::byte *>(vertices.data()),
+         sizeof(VertexType));
     return vertices;
   }
 
 private:
-  enum class Encoding { Float, UNorm, SNorm, UInt, SInt };
+  // components
+  VertexImportDesc desc_{};
+  size_t stride_{0};
 
-  struct Mapping {
-    Attribute attribute;
-    Encoding encoding;
-    size_t components;
-    size_t componentBytes;
-    std::array<uint8_t, 4> channels{};
-  };
-
-  [[nodiscard]] auto prepare(size_t stride) const -> std::vector<Mapping>;
-  [[nodiscard]] static auto encode(const util::ObjVertex &source,
-                                   const Mapping &mapping)
-      -> std::array<std::byte, 32>;
+  // helpers
+  void pack(const std::vector<util::ObjVertex> &source, std::byte *destination,
+            size_t stride) const;
 };
 
 } // namespace vkr::scene

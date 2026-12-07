@@ -15,7 +15,7 @@ static auto fread_char(const std::string &path) -> std::vector<char> {
   file.seekg(0);
   file.read(buffer.data(), fileSize);
   file.close();
-  VKR_UTIL_INFO("Read {} bytes from file: {}", fileSize, path);
+  VKR_UTIL_DEBUG("Read {} bytes from file: {}", fileSize, path);
   return buffer;
 };
 
@@ -28,8 +28,8 @@ static auto fread_uint32(const std::string &path) -> std::vector<uint32_t> {
   std::vector<uint32_t> buf(size / 4);
   file.seekg(0);
   file.read(reinterpret_cast<char *>(buf.data()), size);
-  VKR_UTIL_INFO("Read {} bytes ({} uint32_t) from file: {}", size, buf.size(),
-                path);
+  VKR_UTIL_DEBUG("Read {} bytes ({} uint32_t) from file: {}", size, buf.size(),
+                 path);
   return buf;
 }
 
@@ -38,7 +38,7 @@ static auto fread_string(const std::string &path) -> std::string {
   if (!f.is_open()) {
     VKR_UTIL_ERROR("Failed to open file: {}", path);
   }
-  VKR_UTIL_INFO("Read shader source from file: {}", path);
+  VKR_UTIL_DEBUG("Read shader source from file: {}", path);
   return std::string{(std::istreambuf_iterator<char>(f)),
                      std::istreambuf_iterator<char>()};
 }

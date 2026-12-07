@@ -38,20 +38,20 @@ void Executor::waitForFrame() {
   if (recording_) {
     VKR_EXEC_ERROR("Cannot reuse an executor frame while recording");
   }
-  const auto result = command_buffers_[frame_index_].wait();
+  const auto result = command_buffers_[frame_slot_].wait();
   if (result != VK_SUCCESS) {
     VKR_EXEC_ERROR("Failed to wait for executor frame. VkResult: {}",
                    static_cast<int>(result));
   }
 }
 
-void Executor::begin() {
+void Executor::beginRecording() {
   if (recording_) {
-    VKR_EXEC_ERROR("Cannot begin an executor frame while recording");
+    VKR_EXEC_ERROR("Executor is already recording");
   }
-  auto &commands = command_buffers_[frame_index_];
+  auto &commands = command_buffers_[frame_slot_];
   commands.reset();
-  pipelines_[frame_index_].clear();
+  pipelines_[frame_slot_].clear();
   commands.begin(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
   recording_ = true;
   if (profiler_) {
@@ -68,16 +68,16 @@ void Executor::submit(const VkSubmitInfo &synchronization) {
     profiler_->get().endFrame(commandBuffer());
   }
 
-  auto &commands = command_buffers_[frame_index_];
+  auto &commands = command_buffers_[frame_slot_];
   commands.end();
   recording_ = false;
   commands.submit(synchronization);
-  frame_index_ = (frame_index_ + 1) % framesInFlight();
+  frame_slot_ = (frame_slot_ + 1) % framesInFlight();
 }
 
-void Executor::submitAndWait() {
-  const auto index = frame_index_;
-  submit();
+void Executor::submitAndWait(const VkSubmitInfo &synchronization) {
+  const auto index = frame_slot_;
+  submit(synchronization);
   command_buffers_[index].reset();
   pipelines_[index].clear();
 }
@@ -100,7 +100,7 @@ void Executor::clearProfiler() noexcept { profiler_.reset(); }
 
 auto Executor::commandBuffer() const -> VkCommandBuffer {
   ensureRecording("commandBuffer");
-  return command_buffers_[frame_index_].buffer();
+  return command_buffers_[frame_slot_].buffer();
 }
 
 auto Executor::framesInFlight() const noexcept -> uint32_t {
@@ -201,8 +201,6 @@ void Executor::beginRendering(const VkRenderingInfo &info) {
 }
 
 void Executor::beginRendering(const pipe::OffscreenTarget &target,
-                              VkClearColorValue colorClear,
-                              VkClearDepthStencilValue depthClear,
                               VkAttachmentLoadOp loadOp,
                               VkImageAspectFlags aspects) {
   VkRenderingAttachmentInfo color{};
@@ -211,7 +209,8 @@ void Executor::beginRendering(const pipe::OffscreenTarget &target,
   auto outputLayout = VK_IMAGE_LAYOUT_UNDEFINED;
   if (target.hasColor() && (aspects & VK_IMAGE_ASPECT_COLOR_BIT) != 0) {
     const auto &attachment = target.color();
-    color = attachment.renderingInfo(loadOp, {.color = colorClear});
+    color =
+        attachment.renderingInfo(loadOp, {.color = target.desc().colorClear});
     image = attachment.image();
     outputLayout = attachment.outputLayout();
   }
@@ -221,20 +220,19 @@ void Executor::beginRendering(const pipe::OffscreenTarget &target,
     depthStencil = std::cref(target.depthStencil());
   }
   beginTargetRendering(target.extent(), image, outputLayout, color,
-                       depthStencil, depthClear, aspects);
+                       depthStencil, target.desc().depthClear, aspects);
 }
 
 void Executor::beginRendering(const pipe::SwapchainTarget &target,
-                              uint32_t imageIndex, VkClearColorValue colorClear,
-                              VkClearDepthStencilValue depthClear) {
-  const auto image = target.image(imageIndex);
+                              uint32_t swapchainImageIndex) {
+  const auto image = target.image(swapchainImageIndex);
   std::optional<std::reference_wrapper<const pipe::Attachment>> depthStencil;
   if (target.hasDepthStencil()) {
     depthStencil = std::cref(target.depthStencil());
   }
   beginTargetRendering(target.extent(), image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                       target.colorInfo(imageIndex, colorClear), depthStencil,
-                       depthClear);
+                       target.colorInfo(swapchainImageIndex), depthStencil,
+                       target.desc().depthClear);
 }
 
 void Executor::beginTargetRendering(
@@ -294,6 +292,7 @@ void Executor::beginTargetRendering(
     }
   }
   beginRendering(info);
+  setViewportAndScissor(extent);
 }
 
 void Executor::endRendering() {
@@ -366,7 +365,7 @@ void Executor::bindPipeline(VkPipelineBindPoint point, VkPipeline pipeline,
     VKR_EXEC_ERROR("Cannot bind an invalid pipeline");
   }
 
-  auto &pipelines = pipelines_[frame_index_];
+  auto &pipelines = pipelines_[frame_slot_];
   if (std::find(pipelines.begin(), pipelines.end(), version) ==
       pipelines.end()) {
     pipelines.push_back(std::move(version));
@@ -374,54 +373,9 @@ void Executor::bindPipeline(VkPipelineBindPoint point, VkPipeline pipeline,
   vkCmdBindPipeline(commands, point, pipeline);
 }
 
-void Executor::bindDescriptorSets(VkPipelineBindPoint point,
-                                  VkPipelineLayout layout, uint32_t firstSet,
-                                  pipe::DescriptorSet &set) {
-  set.update();
-  const auto descriptor = set.set();
-  vkCmdBindDescriptorSets(commandBuffer(), point, layout, firstSet, 1,
-                          &descriptor, 0, nullptr);
-}
-
-void Executor::bindDescriptorSets(VkPipelineBindPoint point,
-                                  VkPipelineLayout layout,
-                                  std::vector<pipe::DescriptorSet> &sets) {
-  if (sets.empty()) {
-    return;
-  }
-  bound_descriptors_.clear();
-  for (auto &set : sets) {
-    set.update();
-    bound_descriptors_.push_back(set.set());
-  }
-  vkCmdBindDescriptorSets(commandBuffer(), point, layout, 0,
-                          static_cast<uint32_t>(bound_descriptors_.size()),
-                          bound_descriptors_.data(), 0, nullptr);
-}
-
 void Executor::bindPipeline(const pipe::GraphicsPipeline &pipeline) {
   bindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.pipeline(),
                pipeline.layout(), pipeline.version());
-}
-
-void Executor::bindPipeline(const pipe::GraphicsPipeline &pipeline,
-                            pipe::DescriptorSet &set, uint32_t setIndex) {
-  if (setIndex >= pipeline.desc().layout.setLayouts.size()) {
-    VKR_EXEC_ERROR("Descriptor set index {} is not declared in the pipeline",
-                   setIndex);
-  }
-  bindPipeline(pipeline);
-  bindDescriptorSets(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(),
-                     setIndex, set);
-}
-
-void Executor::bindPipeline(const pipe::GraphicsPipeline &pipeline,
-                            std::vector<pipe::DescriptorSet> &sets) {
-  if (sets.size() > pipeline.desc().layout.setLayouts.size()) {
-    VKR_EXEC_ERROR("Descriptor set count exceeds the pipeline layout");
-  }
-  bindPipeline(pipeline);
-  bindDescriptorSets(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(), sets);
 }
 
 void Executor::bindPipeline(const pipe::ComputePipeline &pipeline) {
@@ -429,24 +383,37 @@ void Executor::bindPipeline(const pipe::ComputePipeline &pipeline) {
                pipeline.layout(), pipeline.version());
 }
 
-void Executor::bindPipeline(const pipe::ComputePipeline &pipeline,
-                            pipe::DescriptorSet &set, uint32_t setIndex) {
-  if (setIndex >= pipeline.desc().layout.setLayouts.size()) {
+void Executor::bindDescriptorSet(const pipe::GraphicsPipeline &pipeline,
+                                 uint32_t setIndex, pipe::DescriptorSet &set) {
+  bindDescriptorSet(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(),
+                    pipeline.desc().layout.setLayouts.size(), setIndex, set);
+}
+
+void Executor::bindDescriptorSet(const pipe::ComputePipeline &pipeline,
+                                 uint32_t setIndex, pipe::DescriptorSet &set) {
+  bindDescriptorSet(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(),
+                    pipeline.desc().layout.setLayouts.size(), setIndex, set);
+}
+
+void Executor::bindDescriptorSet(VkPipelineBindPoint point,
+                                 VkPipelineLayout layout, std::size_t setCount,
+                                 uint32_t setIndex, pipe::DescriptorSet &set) {
+  const auto commands = commandBuffer();
+  const auto capability = point == VK_PIPELINE_BIND_POINT_COMPUTE
+                              ? VK_QUEUE_COMPUTE_BIT
+                              : VK_QUEUE_GRAPHICS_BIT;
+  if ((queueFlags() & capability) == 0) {
+    VKR_EXEC_ERROR(
+        "Descriptor bind point is unsupported by the executor queue");
+  }
+  if (layout == VK_NULL_HANDLE || setIndex >= setCount) {
     VKR_EXEC_ERROR("Descriptor set index {} is not declared in the pipeline",
                    setIndex);
   }
-  bindPipeline(pipeline);
-  bindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(),
-                     setIndex, set);
-}
-
-void Executor::bindPipeline(const pipe::ComputePipeline &pipeline,
-                            std::vector<pipe::DescriptorSet> &sets) {
-  if (sets.size() > pipeline.desc().layout.setLayouts.size()) {
-    VKR_EXEC_ERROR("Descriptor set count exceeds the pipeline layout");
-  }
-  bindPipeline(pipeline);
-  bindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(), sets);
+  set.update();
+  const auto descriptor = set.set();
+  vkCmdBindDescriptorSets(commands, point, layout, setIndex, 1, &descriptor, 0,
+                          nullptr);
 }
 
 void Executor::dispatch(uint32_t groupCountX, uint32_t groupCountY,
@@ -485,24 +452,37 @@ void Executor::setViewportAndScissor(VkExtent2D extent) {
   vkCmdSetScissor(commandBuffer(), 0, 1, &scissor);
 }
 
-void Executor::bindVertexBuffer(uint32_t binding,
+void Executor::bindVertexBuffer(uint32_t vertexBinding,
                                 const scene::IVertexBuffer &buffer,
                                 VkDeviceSize offset) {
   ensureRecording("bindVertexBuffer");
-  if (binding >= device_.properties().limits.maxVertexInputBindings ||
+  if (vertexBinding >= device_.properties().limits.maxVertexInputBindings ||
       buffer.buffer() == VK_NULL_HANDLE || buffer.vertexCount() == 0 ||
       buffer.stride() == 0 ||
       offset / buffer.stride() >= buffer.vertexCount()) {
-    VKR_EXEC_ERROR("Invalid vertex buffer binding {} or offset {}", binding,
-                   offset);
+    VKR_EXEC_ERROR("Invalid vertex buffer binding {} or offset {}",
+                   vertexBinding, offset);
   }
   const auto handle = buffer.buffer();
-  vkCmdBindVertexBuffers(commandBuffer(), binding, 1, &handle, &offset);
+  vkCmdBindVertexBuffers(commandBuffer(), vertexBinding, 1, &handle, &offset);
+}
+
+void Executor::draw(uint32_t vertexCount, uint32_t instanceCount,
+                    uint32_t firstVertex, uint32_t firstInstance) {
+  ensureRecording("draw");
+  if (!rendering_active_) {
+    VKR_EXEC_ERROR("Executor::draw requires an active rendering scope");
+  }
+  vkCmdDraw(commandBuffer(), vertexCount, instanceCount, firstVertex,
+            firstInstance);
 }
 
 void Executor::drawIndexed(const scene::IndexBuffer &indexBuffer,
                            uint32_t instanceCount, uint32_t firstInstance) {
   ensureRecording("drawIndexed");
+  if (!rendering_active_) {
+    VKR_EXEC_ERROR("Executor::drawIndexed requires an active rendering scope");
+  }
 
   if (instanceCount == 0 || indexBuffer.indices().empty()) {
     return;
@@ -517,25 +497,6 @@ void Executor::drawIndexed(const scene::IndexBuffer &indexBuffer,
   vkCmdDrawIndexed(commandBuffer(),
                    static_cast<uint32_t>(indexBuffer.indices().size()),
                    instanceCount, 0, 0, firstInstance);
-}
-
-void Executor::drawFullscreenTriangle() {
-  ensureRecording("drawFullscreenTriangle");
-  vkCmdDraw(commandBuffer(), 3, 1, 0, 0);
-}
-
-void Executor::beginProfileScope(std::string_view name) {
-  ensureRecording("beginProfileScope");
-  if (profiler_) {
-    profiler_->get().beginScope(commandBuffer(), name);
-  }
-}
-
-void Executor::endProfileScope() {
-  ensureRecording("endProfileScope");
-  if (profiler_) {
-    profiler_->get().endScope(commandBuffer());
-  }
 }
 
 void Executor::ensureRecording(std::string_view op) const {

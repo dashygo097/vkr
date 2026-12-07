@@ -84,7 +84,7 @@ auto ComputePipeline::update(const ComputePipelineDesc &desc) -> bool {
   version_ = std::move(next);
   ++revision_;
 
-  VKR_PIPE_INFO("Compute pipeline '{}' created", desc_.name);
+  VKR_PIPE_DEBUG("Compute pipeline '{}' created", desc_.name);
   return true;
 }
 

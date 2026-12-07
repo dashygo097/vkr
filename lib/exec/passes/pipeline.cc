@@ -326,7 +326,7 @@ void PipelinePass::destroyDescriptors() noexcept {
 }
 
 auto PipelinePass::descriptorSets() -> std::vector<pipe::DescriptorSet> & {
-  return descriptor_sets_.at(executor_.frameIndex());
+  return descriptor_sets_.at(executor_.frameSlot());
 }
 
 } // namespace vkr::exec

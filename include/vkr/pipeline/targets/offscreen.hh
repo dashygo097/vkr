@@ -7,6 +7,8 @@ namespace vkr::pipe {
 struct OffscreenTargetDesc {
   std::optional<AttachmentDesc> color{};
   std::optional<AttachmentDesc> depthStencil{};
+  VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
+  VkClearDepthStencilValue depthClear{1.0f, 0};
 
   [[nodiscard]] auto isValid() const noexcept -> bool;
   [[nodiscard]] auto extent() const noexcept -> VkExtent2D {

@@ -6,16 +6,13 @@
 #include <atomic>
 #include <exception>
 #include <filesystem>
-#include <functional>
 #include <memory>
-#include <stdexcept>
 #include <thread>
 #include <utility>
 
 namespace {
 
 using vkr::exec::RasterPassDesc;
-using vkr::exec::RenderAppDesc;
 using vkr::res::ShaderModuleDesc;
 using vkr::scene::Vertex2D;
 
@@ -48,16 +45,8 @@ public:
 
 private:
   void configure() override {
-    const auto width = ANativeWindow_getWidth(&native_window_);
-    const auto height = ANativeWindow_getHeight(&native_window_);
-    if (width <= 0 || height <= 0) {
-      throw std::runtime_error("Android window has no drawable size");
-    }
-
-    ctx = RenderAppDesc::windowed("android_triangle", "Android Triangle",
-                                  static_cast<uint32_t>(width),
-                                  static_cast<uint32_t>(height));
-    ctx.window.nativeWindow = std::ref(native_window_);
+    ctx.instance.name = "android_triangle";
+    ctx.window.nativeWindow = native_window_;
     ctx.instance.apiVersion = VK_API_VERSION_1_3;
     ctx.asset.appRoot = data_path_.string();
     ctx.asset.userRoot = ctx.asset.appRoot;
@@ -105,12 +94,12 @@ public:
 
   ~TriangleActivity() { stopRendering(); }
 
-  void startRendering(ANativeWindow &window) {
+  void startRendering(ANativeWindow &nativeWindow) {
     stopRendering();
     stop_requested_.store(false);
-    render_thread_ = std::thread([this, &window] {
+    render_thread_ = std::thread([this, &nativeWindow] {
       try {
-        TriangleApp app{window, data_path_, stop_requested_};
+        TriangleApp app{nativeWindow, data_path_, stop_requested_};
         app.run();
       } catch (const std::exception &error) {
         __android_log_write(ANDROID_LOG_ERROR, "android_triangle",

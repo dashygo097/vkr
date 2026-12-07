@@ -21,13 +21,13 @@ void Instance::update(const InstanceDesc &desc) {
   if (vk_instance_ != VK_NULL_HANDLE) {
     VKR_CORE_ERROR("Instance is already initialized");
   }
-  VKR_CORE_INFO("Creating Vulkan Instance: {} ({}.{}.{})", desc.name,
-                VK_VERSION_MAJOR(desc.version), VK_VERSION_MINOR(desc.version),
-                VK_VERSION_PATCH(desc.version));
-  VKR_CORE_INFO("Requested Vulkan API version: {}.{}.{}",
-                VK_API_VERSION_MAJOR(desc.apiVersion),
-                VK_API_VERSION_MINOR(desc.apiVersion),
-                VK_API_VERSION_PATCH(desc.apiVersion));
+  VKR_CORE_DEBUG("Creating Vulkan Instance: {} ({}.{}.{})", desc.name,
+                 VK_VERSION_MAJOR(desc.version), VK_VERSION_MINOR(desc.version),
+                 VK_VERSION_PATCH(desc.version));
+  VKR_CORE_DEBUG("Requested Vulkan API version: {}.{}.{}",
+                 VK_API_VERSION_MAJOR(desc.apiVersion),
+                 VK_API_VERSION_MINOR(desc.apiVersion),
+                 VK_API_VERSION_PATCH(desc.apiVersion));
 
   if (!desc.isValid()) {
     VKR_CORE_ERROR("Invalid instance descriptor: provide an application name, "

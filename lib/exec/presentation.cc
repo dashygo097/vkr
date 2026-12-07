@@ -38,19 +38,18 @@ auto Presentation::acquire(uint64_t timeout) -> VkResult {
   uint32_t index = 0;
   const auto result = vkAcquireNextImageKHR(
       executor_.device_.device(), swapchain_.swapchain(), timeout,
-      image_available_.at(executor_.frameIndex()).semaphore(), VK_NULL_HANDLE,
+      image_available_.at(executor_.frameSlot()).semaphore(), VK_NULL_HANDLE,
       &index);
   if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
     image_index_ = index;
-    executor_.begin();
+    executor_.beginRecording();
   }
   return result;
 }
 
 auto Presentation::present() -> VkResult {
   const auto index = imageIndex();
-  const auto available =
-      image_available_.at(executor_.frameIndex()).semaphore();
+  const auto available = image_available_.at(executor_.frameSlot()).semaphore();
   const auto finished = render_finished_.at(index).semaphore();
   const VkPipelineStageFlags waitStages =
       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;

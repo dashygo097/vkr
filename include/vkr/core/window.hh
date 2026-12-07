@@ -1,9 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <string>
-#include <unordered_map>
 
 #if (defined(VKR_WINDOW_BACKEND_GLFW) + defined(VKR_WINDOW_BACKEND_SDL3) +     \
      defined(VKR_WINDOW_BACKEND_ANDROID)) != 1
@@ -11,18 +12,16 @@
 #endif
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
-#include <functional>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 struct SDL_Window;
 union SDL_Event;
 
 #elif defined(VKR_WINDOW_BACKEND_GLFW)
-#include <GLFW/glfw3.h>
+struct GLFWwindow;
 
 #elif defined(VKR_WINDOW_BACKEND_ANDROID)
-#include <functional>
-#include <optional>
 struct ANativeWindow;
 #endif
 
@@ -39,28 +38,16 @@ using NativeWindow = ANativeWindow;
 #endif
 
 struct WindowDesc {
-  std::string title{};
-  uint32_t width{};
-  uint32_t height{};
-  bool resizable{true};
-#ifdef VKR_WINDOW_BACKEND_ANDROID
   std::optional<std::reference_wrapper<NativeWindow>> nativeWindow{};
-#endif
-
-  [[nodiscard]] auto ratio() const noexcept -> float {
-    if (height == 0) {
-      return 1.0f;
-    }
-
-    return static_cast<float>(width) / static_cast<float>(height);
-  }
+  std::string title{};
+  uint32_t width{1200};
+  uint32_t height{900};
+  bool resizable{true};
 
   [[nodiscard]] auto isValid() const noexcept -> bool {
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-    return nativeWindow.has_value() && width > 0 && height > 0;
-#else
-    return !title.empty() && width > 0 && height > 0;
-#endif
+    constexpr auto max = std::numeric_limits<int>::max();
+    return nativeWindow || (!title.empty() && width > 0 && height > 0 &&
+                            width <= max && height <= max);
   }
 };
 
@@ -77,10 +64,6 @@ struct WindowSnapshot {
 class Window {
 public:
   explicit Window() = default;
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-  explicit Window(NativeWindow &window, uint32_t width, uint32_t height);
-  auto resize(uint32_t width, uint32_t height) noexcept -> bool;
-#endif
   ~Window();
 
   Window(const Window &) = delete;
@@ -98,8 +81,9 @@ public:
 
   [[nodiscard]] auto shouldClose() const -> bool;
   void update(const WindowDesc &desc);
-  void requestClose() const;
-  void pollEvents() const;
+  auto refresh() -> bool;
+  void requestClose();
+  void pollEvents();
   void waitUntilDrawable();
 
   void restore(const WindowSnapshot &snapshot);
@@ -115,13 +99,7 @@ public:
     return resized;
   }
 
-  [[nodiscard]] auto nativeWindow() const noexcept -> NativeWindow * {
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-    return window_ ? &window_->get() : nullptr;
-#else
-    return window_;
-#endif
-  }
+  [[nodiscard]] auto nativeWindow() const -> NativeWindow &;
 
 #ifdef VKR_WINDOW_BACKEND_SDL3
   using EventHandler = std::function<void(const SDL_Event &)>;
@@ -129,38 +107,35 @@ public:
   [[nodiscard]] static auto observeEvents(NativeWindow &window,
                                           EventHandler handler)
       -> std::shared_ptr<const EventHandler>;
-  void setEventHandler(EventHandler handler) const;
+  void setEventHandler(EventHandler handler);
 
 #endif
 
 private:
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-  std::optional<std::reference_wrapper<NativeWindow>> window_;
+  // dependencies
+  std::optional<std::reference_wrapper<NativeWindow>> window_{};
 
-#else
-  NativeWindow *window_{nullptr};
-  static std::unordered_map<NativeWindow *, Window *> windows_;
+  // state
+  uint32_t width_{0};
+  uint32_t height_{0};
+  bool owns_window_{false};
+  bool framebuffer_resized_{false};
+#if defined(VKR_WINDOW_BACKEND_SDL3) || defined(VKR_WINDOW_BACKEND_ANDROID)
+  bool close_requested_{false};
 #endif
-  mutable uint32_t width_{0};
-  mutable uint32_t height_{0};
-  mutable bool framebuffer_resized_{false};
 
-  void updateFramebufferSize() const;
+  static auto create(const WindowDesc &desc) -> NativeWindow &;
+  static void destroy(NativeWindow &window) noexcept;
+  static void resize(NativeWindow &window, const WindowSnapshot &size);
+  static void readSize(NativeWindow &window, uint32_t &width, uint32_t &height);
+  void waitEvents();
 #ifdef VKR_WINDOW_BACKEND_SDL3
-  mutable bool close_requested_{false};
-  mutable std::shared_ptr<const EventHandler> event_handler_{};
+  static std::unordered_map<NativeWindow *, Window *> windows_;
+  std::shared_ptr<const EventHandler> event_handler_{};
   using EventObservers = std::vector<std::weak_ptr<const EventHandler>>;
-  mutable std::shared_ptr<const EventObservers> event_observers_{};
-  void
-  addEventObserver(const std::shared_ptr<const EventHandler> &handler) const;
+  std::shared_ptr<const EventObservers> event_observers_{};
+  void addEventObserver(const std::shared_ptr<const EventHandler> &handler);
   static void dispatchEvent(const SDL_Event &event);
-
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
-  static void framebufferSizeCallback(GLFWwindow *glfwWindow, int width,
-                                      int height);
-
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
-  mutable bool close_requested_{false};
 #endif
 };
 

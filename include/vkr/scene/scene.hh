@@ -84,7 +84,8 @@ public:
 
   template <typename VertexType>
   auto loadMesh(std::string name, const std::filesystem::path &path,
-                const VertexImportDesc &desc) -> Mesh<VertexType> & {
+                const VertexImportDesc &desc = VertexType::vertexImportDesc())
+      -> Mesh<VertexType> & {
     validateNewResource(meshes_, name, "mesh");
 
     auto mesh = std::make_unique<Mesh<VertexType>>(device_, command_pool_);
@@ -100,7 +101,7 @@ public:
     try {
       return dynamic_cast<Mesh<VertexType> &>(mesh(name));
     } catch (const std::bad_cast &) {
-      VKR_RES_ERROR("Mesh '{}' has a different vertex type", name);
+      VKR_SCENE_ERROR("Mesh '{}' has a different vertex type", name);
     }
   }
 
@@ -110,7 +111,7 @@ public:
     try {
       return dynamic_cast<const Mesh<VertexType> &>(mesh(name));
     } catch (const std::bad_cast &) {
-      VKR_RES_ERROR("Mesh '{}' has a different vertex type", name);
+      VKR_SCENE_ERROR("Mesh '{}' has a different vertex type", name);
     }
   }
 
@@ -202,11 +203,11 @@ private:
                                   std::string_view name,
                                   std::string_view kind) {
     if (name.empty()) {
-      VKR_RES_ERROR("Cannot create {} with an empty name", kind);
+      VKR_SCENE_ERROR("Cannot create {} with an empty name", kind);
     }
 
     if (resources.find(std::string(name)) != resources.end()) {
-      VKR_RES_ERROR("{} resource already exists: {}", kind, name);
+      VKR_SCENE_ERROR("{} resource already exists: {}", kind, name);
     }
   }
 

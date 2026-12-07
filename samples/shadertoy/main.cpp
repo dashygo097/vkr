@@ -263,7 +263,7 @@ private:
       resolution = channelResolution;
     }
 
-    shadertoyUBO[executor().frameIndex()].update(ubo);
+    shadertoyUBO[executor().frameSlot()].update(ubo);
   }
 
   void configure() override {

@@ -21,18 +21,8 @@ struct UniformBuffer3DObject {
 class TeapotApp : public RenderApplication {
 private:
   void createResources() override {
-    VertexImportDesc vertexImport{};
-    vertexImport
-        .attribute(VertexSemantic::Position, VK_FORMAT_R32G32B32_SFLOAT,
-                   offsetof(VertexNormalTexture3D, pos))
-        .attribute(VertexSemantic::Color, VK_FORMAT_R32G32B32_SFLOAT,
-                   offsetof(VertexNormalTexture3D, color))
-        .attribute(VertexSemantic::Normal, VK_FORMAT_R32G32B32_SFLOAT,
-                   offsetof(VertexNormalTexture3D, normal))
-        .attribute(VertexSemantic::TexCoord, VK_FORMAT_R32G32_SFLOAT,
-                   offsetof(VertexNormalTexture3D, texCoord));
     scene().loadMesh<VertexNormalTexture3D>(
-        "teapot", resolve("objects/teapot/teapot.obj"), vertexImport);
+        "teapot", resolve("objects/teapot/teapot.obj"));
     scene().loadTexture("teapot_texture",
                         resolve("objects/teapot/default.png"));
     scene().createUniformBuffer<UniformBuffer3DObject>("default", {});
@@ -73,7 +63,7 @@ private:
   }
 
   void onDraw() override {
-    const uint32_t frameIndex = executor().frameIndex();
+    const uint32_t frameIndex = executor().frameSlot();
     const auto &viewport = ui().viewport();
     camera().aspect(ui().layoutMode() == vkr::ui::LayoutMode::Standard &&
                             viewport.height > 0.0f
@@ -95,7 +85,6 @@ private:
     ctx.camera = {
         .movementSpeed = 5.0f,
         .mouseSensitivity = 0.5f,
-        .aspectRatio = ctx.window.ratio(),
     };
   }
 };

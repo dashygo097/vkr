@@ -35,7 +35,7 @@ void ShaderModule::create() {
     return;
   }
 
-  VKR_RES_INFO("Shader module created");
+  VKR_RES_DEBUG("Shader module created");
 }
 
 void ShaderModule::destroy() {

@@ -71,7 +71,7 @@ auto ShaderCompiler::compileSlang(const SlangCompileDesc &desc)
   result.error = "VKR was built without Slang support";
   return result;
 #else
-  VKR_UTIL_INFO("Compiling Slang shader: {}", desc.label);
+  VKR_UTIL_DEBUG("Compiling Slang shader: {}", desc.label);
 
   Slang::ComPtr<slang::IGlobalSession> globalSession;
   if (SLANG_FAILED(slang::createGlobalSession(globalSession.writeRef()))) {

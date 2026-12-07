@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vkr/pipeline/vertex_input.hh"
+#include "vkr/scene/geometry/vertex_import.hh"
 #include <cstddef>
 #include <glm/glm.hpp>
 
@@ -20,6 +20,11 @@ struct Vertex2D {
                    binding);
     return desc;
   }
+
+  [[nodiscard]] static auto vertexImportDesc() -> VertexImportDesc {
+    return {vertexInputDesc(),
+            {{0, VertexSemantic::Position}, {1, VertexSemantic::Color}}};
+  }
 };
 
 struct Vertex3D {
@@ -35,6 +40,11 @@ struct Vertex3D {
     desc.attribute(1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex3D, color),
                    binding);
     return desc;
+  }
+
+  [[nodiscard]] static auto vertexImportDesc() -> VertexImportDesc {
+    return {vertexInputDesc(),
+            {{0, VertexSemantic::Position}, {1, VertexSemantic::Color}}};
   }
 };
 
@@ -58,6 +68,14 @@ struct VertexNormalTexture3D {
                    offsetof(VertexNormalTexture3D, texCoord), binding);
     return desc;
   }
+
+  [[nodiscard]] static auto vertexImportDesc() -> VertexImportDesc {
+    return {vertexInputDesc(),
+            {{0, VertexSemantic::Position},
+             {1, VertexSemantic::Color},
+             {2, VertexSemantic::Normal},
+             {3, VertexSemantic::TexCoord}}};
+  }
 };
 
 struct VertexSkybox3D {
@@ -70,6 +88,10 @@ struct VertexSkybox3D {
     desc.attribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VertexSkybox3D, pos),
                    binding);
     return desc;
+  }
+
+  [[nodiscard]] static auto vertexImportDesc() -> VertexImportDesc {
+    return {vertexInputDesc(), {{0, VertexSemantic::Position}}};
   }
 };
 

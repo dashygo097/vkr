@@ -97,7 +97,10 @@ public:
 
 class Logger {
 public:
-  static void init();
+  static void init(spdlog::level::level_enum log_level = spdlog::level::info);
+
+  [[noreturn]] static void fail(spdlog::logger &logger,
+                                const std::string &message);
 
   static auto getUiSink() -> std::shared_ptr<UiLogSink> &;
   static auto getUtilLogger() -> std::shared_ptr<spdlog::logger> &;
@@ -110,6 +113,8 @@ public:
   static auto getMlLogger() -> std::shared_ptr<spdlog::logger> &;
 
 private:
+  static void initialize();
+
   static std::shared_ptr<UiLogSink> ui_sink_;
   static std::shared_ptr<spdlog::logger> util_logger_;
   static std::shared_ptr<spdlog::logger> core_logger_;
@@ -130,10 +135,8 @@ private:
 #define VKR_UTIL_CRIT(...)                                                     \
   ::vkr::Logger::getUtilLogger()->critical(__VA_ARGS__);
 #define VKR_UTIL_ERROR(...)                                                    \
-  do {                                                                         \
-    ::vkr::Logger::getUtilLogger()->error(__VA_ARGS__);                        \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getUtilLogger(),                         \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_CORE_TRACE(...) ::vkr::Logger::getCoreLogger()->trace(__VA_ARGS__);
 #define VKR_CORE_DEBUG(...) ::vkr::Logger::getCoreLogger()->debug(__VA_ARGS__);
@@ -142,10 +145,8 @@ private:
 #define VKR_CORE_CRIT(...)                                                     \
   ::vkr::Logger::getCoreLogger()->critical(__VA_ARGS__);
 #define VKR_CORE_ERROR(...)                                                    \
-  do {                                                                         \
-    ::vkr::Logger::getCoreLogger()->error(__VA_ARGS__);                        \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getCoreLogger(),                         \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_RES_TRACE(...)                                                     \
   ::vkr::Logger::getResourceLogger()->trace(__VA_ARGS__);
@@ -156,10 +157,8 @@ private:
 #define VKR_RES_CRIT(...)                                                      \
   ::vkr::Logger::getResourceLogger()->critical(__VA_ARGS__);
 #define VKR_RES_ERROR(...)                                                     \
-  do {                                                                         \
-    ::vkr::Logger::getResourceLogger()->error(__VA_ARGS__);                    \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getResourceLogger(),                     \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_PIPE_TRACE(...)                                                    \
   ::vkr::Logger::getPipelineLogger()->trace(__VA_ARGS__);
@@ -172,10 +171,8 @@ private:
 #define VKR_PIPE_CRIT(...)                                                     \
   ::vkr::Logger::getPipelineLogger()->critical(__VA_ARGS__);
 #define VKR_PIPE_ERROR(...)                                                    \
-  do {                                                                         \
-    ::vkr::Logger::getPipelineLogger()->error(__VA_ARGS__);                    \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getPipelineLogger(),                     \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_EXEC_TRACE(...) ::vkr::Logger::getExecLogger()->trace(__VA_ARGS__);
 #define VKR_EXEC_DEBUG(...) ::vkr::Logger::getExecLogger()->debug(__VA_ARGS__);
@@ -184,10 +181,8 @@ private:
 #define VKR_EXEC_CRIT(...)                                                     \
   ::vkr::Logger::getExecLogger()->critical(__VA_ARGS__);
 #define VKR_EXEC_ERROR(...)                                                    \
-  do {                                                                         \
-    ::vkr::Logger::getExecLogger()->error(__VA_ARGS__);                        \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getExecLogger(),                         \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_SCENE_TRACE(...)                                                   \
   ::vkr::Logger::getSceneLogger()->trace(__VA_ARGS__);
@@ -198,10 +193,8 @@ private:
 #define VKR_SCENE_CRIT(...)                                                    \
   ::vkr::Logger::getSceneLogger()->critical(__VA_ARGS__);
 #define VKR_SCENE_ERROR(...)                                                   \
-  do {                                                                         \
-    ::vkr::Logger::getSceneLogger()->error(__VA_ARGS__);                       \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getSceneLogger(),                        \
+                      fmt::format(__VA_ARGS__));
 
 #define VKR_UI_TRACE(...) ::vkr::Logger::getUiLogger()->trace(__VA_ARGS__);
 #define VKR_UI_DEBUG(...) ::vkr::Logger::getUiLogger()->debug(__VA_ARGS__);
@@ -209,10 +202,7 @@ private:
 #define VKR_UI_WARN(...) ::vkr::Logger::getUiLogger()->warn(__VA_ARGS__);
 #define VKR_UI_CRIT(...) ::vkr::Logger::getUiLogger()->critical(__VA_ARGS__);
 #define VKR_UI_ERROR(...)                                                      \
-  do {                                                                         \
-    ::vkr::Logger::getUiLogger()->error(__VA_ARGS__);                          \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getUiLogger(), fmt::format(__VA_ARGS__));
 
 #define VKR_ML_TRACE(...) ::vkr::Logger::getMlLogger()->trace(__VA_ARGS__);
 #define VKR_ML_DEBUG(...) ::vkr::Logger::getMlLogger()->debug(__VA_ARGS__);
@@ -220,7 +210,4 @@ private:
 #define VKR_ML_WARN(...) ::vkr::Logger::getMlLogger()->warn(__VA_ARGS__);
 #define VKR_ML_CRIT(...) ::vkr::Logger::getMlLogger()->critical(__VA_ARGS__);
 #define VKR_ML_ERROR(...)                                                      \
-  do {                                                                         \
-    ::vkr::Logger::getMlLogger()->error(__VA_ARGS__);                          \
-    throw ::std::runtime_error(fmt::format(__VA_ARGS__));                      \
-  } while (0);
+  ::vkr::Logger::fail(*::vkr::Logger::getMlLogger(), fmt::format(__VA_ARGS__));

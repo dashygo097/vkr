@@ -44,11 +44,11 @@ public:
 
   void update(const std::vector<VertexType> &vertices) {
     if (vertices.empty()) {
-      VKR_RES_ERROR("Cannot update vertex buffer with no vertices!");
+      VKR_SCENE_ERROR("Cannot update vertex buffer with no vertices!");
     }
     if (vertices.size() >
         std::numeric_limits<VkDeviceSize>::max() / sizeof(VertexType)) {
-      VKR_RES_ERROR("Vertex buffer size exceeds the Vulkan representation");
+      VKR_SCENE_ERROR("Vertex buffer size exceeds the Vulkan representation");
     }
 
     const auto newBufferSize =
@@ -109,7 +109,7 @@ protected:
 
   void upload(const VertexType *vertices, VkDeviceSize bufferSize) {
     if (vertices == nullptr || bufferSize == 0) {
-      VKR_RES_ERROR("Cannot upload empty vertex buffer data!");
+      VKR_SCENE_ERROR("Cannot upload empty vertex buffer data!");
     }
 
     res::Buffer staging(device_);
@@ -136,11 +136,11 @@ protected:
 
     if (vkQueueSubmit(command_pool_.queue(), 1, &submitInfo, VK_NULL_HANDLE) !=
         VK_SUCCESS) {
-      VKR_RES_ERROR("Failed to submit vertex upload command buffer");
+      VKR_SCENE_ERROR("Failed to submit vertex upload command buffer");
     }
 
     if (vkQueueWaitIdle(command_pool_.queue()) != VK_SUCCESS) {
-      VKR_RES_ERROR("Failed to wait for vertex upload");
+      VKR_SCENE_ERROR("Failed to wait for vertex upload");
     }
   }
 

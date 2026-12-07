@@ -43,17 +43,14 @@ void FullscreenPass::record() {
     VKR_EXEC_ERROR("FullscreenPass '{}' recorded before create", name());
   }
 
-  executor_.beginProfileScope(name());
-  executor_.beginRendering(*target_, desc_.colorClear, desc_.depthClear);
-  executor_.setViewportAndScissor(target_->extent());
+  executor_.beginRendering(*target_);
 
   if (pipeline_ && pipeline_->valid()) {
     bindPipeline();
-    executor_.drawFullscreenTriangle();
+    executor_.draw(3);
   }
 
   executor_.endRendering();
-  executor_.endProfileScope();
 }
 
 auto FullscreenPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
