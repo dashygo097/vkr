@@ -1,8 +1,8 @@
-#include "vkr/pipeline/attachment.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/pipeline/attachment.hh"
+#include "vulkgraph/logger.hh"
 #include <vulkan/vulkan_format_traits.hpp>
 
-namespace vkr::pipe {
+namespace vulkgraph::pipe {
 
 void Attachment::update(const AttachmentDesc &desc) {
   const auto format = static_cast<vk::Format>(desc.format);
@@ -10,7 +10,7 @@ void Attachment::update(const AttachmentDesc &desc) {
   const bool hasStencil = vk::hasStencilComponent(format);
   const bool color = (desc.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
   if (!desc.isValid() || color == (hasDepth || hasStencil)) {
-    VKR_PIPE_ERROR("Attachment has an invalid extent, format, or usage");
+    VULKGRAPH_PIPE_ERROR("Attachment has an invalid extent, format, or usage");
   }
 
   VkImageAspectFlags aspects = 0;
@@ -90,4 +90,4 @@ auto Attachment::descriptorInfo() const noexcept -> VkDescriptorImageInfo {
           sampled_view_ ? sampled_view_->imageView() : view(), outputLayout()};
 }
 
-} // namespace vkr::pipe
+} // namespace vulkgraph::pipe

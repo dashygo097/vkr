@@ -6,13 +6,13 @@ val sampleBuild = rootProject.file("../../build/android_triangle")
 layout.buildDirectory.set(sampleBuild.resolve("app"))
 
 android {
-    namespace = "org.vkr.samples.android_triangle"
+    namespace = "org.vulkgraph.samples.android_triangle"
     compileSdk = 35
     ndkVersion = "29.0.14206865"
     enableKotlin = false
 
     defaultConfig {
-        applicationId = "org.vkr.samples.android_triangle"
+        applicationId = "org.vulkgraph.samples.android_triangle"
         minSdk = 33
         targetSdk = 35
         versionCode = 1

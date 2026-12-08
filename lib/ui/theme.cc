@@ -1,9 +1,9 @@
-#include "vkr/ui/theme.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/ui/theme.hh"
+#include "vulkgraph/logger.hh"
 #include <cmath>
 #include <imgui.h>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 namespace {
 
@@ -141,7 +141,7 @@ auto ThemeSnapshot::isValid() const noexcept -> bool {
 
 void Theme::update(const ThemeDesc &desc) {
   if (!desc.isValid()) {
-    VKR_UI_ERROR("Invalid theme descriptor");
+    VULKGRAPH_UI_ERROR("Invalid theme descriptor");
   }
   accent_ = desc.accent;
   density_ = desc.density;
@@ -155,7 +155,7 @@ void Theme::update(const ThemeDesc &desc) {
 
 void Theme::restore(const ThemeSnapshot &snapshot) {
   if (!snapshot.isValid()) {
-    VKR_UI_ERROR("Invalid theme snapshot");
+    VULKGRAPH_UI_ERROR("Invalid theme snapshot");
   }
   accent_ = snapshot.accent;
   density_ = snapshot.density;
@@ -175,7 +175,7 @@ auto Theme::snapshot() const noexcept -> ThemeSnapshot {
 void Theme::apply(ImGuiStyle &style, float dpiScale,
                   ThemeColorSpace targetColorSpace) const {
   if (!std::isfinite(dpiScale) || dpiScale <= 0.0f) {
-    VKR_UI_ERROR("Invalid theme DPI scale");
+    VULKGRAPH_UI_ERROR("Invalid theme DPI scale");
   }
 
   style = ImGuiStyle{};
@@ -290,4 +290,4 @@ void Theme::apply(ImGuiStyle &style, float dpiScale,
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

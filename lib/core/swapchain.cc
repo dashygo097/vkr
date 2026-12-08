@@ -1,18 +1,18 @@
-#include "vkr/core/swapchain.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/swapchain.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <limits>
 #include <utility>
 #include <vector>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 namespace {
 
 auto chooseSwapSurfaceFormat(
     const std::vector<VkSurfaceFormatKHR> &availableFormats)
     -> VkSurfaceFormatKHR {
   if (availableFormats.empty()) {
-    VKR_CORE_ERROR("no available swapchain surface formats");
+    VULKGRAPH_CORE_ERROR("no available swapchain surface formats");
   }
 
   for (const auto &availableFormat : availableFormats) {
@@ -32,7 +32,7 @@ auto chooseSwapPresentMode(
     return requestedMode;
   }
 
-  VKR_CORE_WARN("requested present mode not found, falling back to FIFO");
+  VULKGRAPH_CORE_WARN("requested present mode not found, falling back to FIFO");
   return VK_PRESENT_MODE_FIFO_KHR;
 }
 
@@ -62,7 +62,7 @@ auto chooseCompositeAlpha(VkCompositeAlphaFlagsKHR supported)
       return mode;
     }
   }
-  VKR_CORE_ERROR("No supported swapchain composite alpha mode");
+  VULKGRAPH_CORE_ERROR("No supported swapchain composite alpha mode");
 }
 
 } // namespace
@@ -74,7 +74,7 @@ Swapchain::~Swapchain() { destroy(); }
 
 void Swapchain::update(const SwapchainDesc &desc) {
   if (!desc.isValid()) {
-    VKR_CORE_ERROR("Invalid swapchain descriptor");
+    VULKGRAPH_CORE_ERROR("Invalid swapchain descriptor");
   }
   desc_ = desc;
   if (vk_swapchain_ == VK_NULL_HANDLE) {
@@ -85,22 +85,22 @@ void Swapchain::update(const SwapchainDesc &desc) {
 }
 
 void Swapchain::recreate(VkExtent2D extent) {
-  VKR_CORE_DEBUG("Recreating swapchain...");
+  VULKGRAPH_CORE_DEBUG("Recreating swapchain...");
   destroy();
   create(extent);
 }
 
 void Swapchain::create(VkExtent2D requestedExtent) {
   if (!desc_.isValid()) {
-    VKR_CORE_ERROR("Invalid swapchain descriptor");
+    VULKGRAPH_CORE_ERROR("Invalid swapchain descriptor");
   }
-  VKR_CORE_DEBUG("Creating swapchain...");
+  VULKGRAPH_CORE_DEBUG("Creating swapchain...");
 
   VkSurfaceCapabilitiesKHR capabilities{};
   if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device_.physicalDevice(),
                                                 surface_.surface(),
                                                 &capabilities) != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to query surface capabilities");
+    VULKGRAPH_CORE_ERROR("Failed to query surface capabilities");
   }
 
   VkResult result{};
@@ -110,10 +110,10 @@ void Swapchain::create(VkExtent2D requestedExtent) {
     if (vkGetPhysicalDeviceSurfaceFormatsKHR(device_.physicalDevice(),
                                              surface_.surface(), &formatCount,
                                              nullptr) != VK_SUCCESS) {
-      VKR_CORE_ERROR("Failed to query surface format count");
+      VULKGRAPH_CORE_ERROR("Failed to query surface format count");
     }
     if (formatCount == 0) {
-      VKR_CORE_ERROR("Surface has no swapchain formats");
+      VULKGRAPH_CORE_ERROR("Surface has no swapchain formats");
     }
     formats.resize(formatCount);
     result = vkGetPhysicalDeviceSurfaceFormatsKHR(device_.physicalDevice(),
@@ -121,7 +121,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
                                                   &formatCount, formats.data());
   } while (result == VK_INCOMPLETE);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to query surface formats");
+    VULKGRAPH_CORE_ERROR("Failed to query surface formats");
   }
   formats.resize(formatCount);
 
@@ -131,10 +131,10 @@ void Swapchain::create(VkExtent2D requestedExtent) {
     if (vkGetPhysicalDeviceSurfacePresentModesKHR(
             device_.physicalDevice(), surface_.surface(), &presentModeCount,
             nullptr) != VK_SUCCESS) {
-      VKR_CORE_ERROR("Failed to query surface present mode count");
+      VULKGRAPH_CORE_ERROR("Failed to query surface present mode count");
     }
     if (presentModeCount == 0) {
-      VKR_CORE_ERROR("Surface has no swapchain present modes");
+      VULKGRAPH_CORE_ERROR("Surface has no swapchain present modes");
     }
     presentModes.resize(presentModeCount);
     result = vkGetPhysicalDeviceSurfacePresentModesKHR(
@@ -142,7 +142,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
         presentModes.data());
   } while (result == VK_INCOMPLETE);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to query surface present modes");
+    VULKGRAPH_CORE_ERROR("Failed to query surface present modes");
   }
   presentModes.resize(presentModeCount);
 
@@ -151,7 +151,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
       chooseSwapPresentMode(presentModes, desc_.presentMode);
   const auto extent = chooseSwapExtent(requestedExtent, capabilities);
   if (extent.width == 0 || extent.height == 0) {
-    VKR_CORE_ERROR("Cannot create a swapchain for a zero-sized framebuffer");
+    VULKGRAPH_CORE_ERROR("Cannot create a swapchain for a zero-sized framebuffer");
   }
 
   uint32_t imageCount =
@@ -163,7 +163,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   if (capabilities.maxImageCount != 0 &&
       imageCount > capabilities.maxImageCount) {
     if (desc_.minImageCount != 0) {
-      VKR_CORE_ERROR(
+      VULKGRAPH_CORE_ERROR(
           "Requested minimum image count {} exceeds surface maximum {}",
           desc_.minImageCount, capabilities.maxImageCount);
     }
@@ -199,7 +199,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   VkSwapchainKHR swapchain{VK_NULL_HANDLE};
   if (vkCreateSwapchainKHR(device_.device(), &createInfo, nullptr,
                            &swapchain) != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to create swapchain");
+    VULKGRAPH_CORE_ERROR("Failed to create swapchain");
   }
 
   std::vector<VkImage> images;
@@ -210,14 +210,14 @@ void Swapchain::create(VkExtent2D requestedExtent) {
       if (vkGetSwapchainImagesKHR(device_.device(), swapchain, &count,
                                   nullptr) != VK_SUCCESS ||
           count == 0) {
-        VKR_CORE_ERROR("Failed to query swapchain image count");
+        VULKGRAPH_CORE_ERROR("Failed to query swapchain image count");
       }
       images.resize(count);
       result = vkGetSwapchainImagesKHR(device_.device(), swapchain, &count,
                                        images.data());
     } while (result == VK_INCOMPLETE);
     if (result != VK_SUCCESS || count == 0) {
-      VKR_CORE_ERROR("Failed to query swapchain images");
+      VULKGRAPH_CORE_ERROR("Failed to query swapchain images");
     }
     images.resize(count);
   } catch (...) {
@@ -231,7 +231,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   images_ = std::move(images);
   present_mode_ = presentMode;
 
-  VKR_CORE_INFO(
+  VULKGRAPH_CORE_INFO(
       "Swapchain created: extent={}x{}, images={}, format={}, presentMode={}",
       extent_.width, extent_.height, images_.size(),
       static_cast<int>(surface_format_.format),
@@ -249,4 +249,4 @@ void Swapchain::destroy() {
   present_mode_ = VK_PRESENT_MODE_MAX_ENUM_KHR;
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

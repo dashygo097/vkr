@@ -1,8 +1,8 @@
-#include "vkr/scene/geometry/index_buffer.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/scene/geometry/index_buffer.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 
-namespace vkr::scene {
+namespace vulkgraph::scene {
 
 IndexBuffer::IndexBuffer(const core::Device &device,
                          const core::CommandPool &commandPool)
@@ -10,7 +10,7 @@ IndexBuffer::IndexBuffer(const core::Device &device,
 
 void IndexBuffer::create() {
   if (indices_.empty()) {
-    VKR_SCENE_ERROR("Cannot create index buffer with no indices");
+    VULKGRAPH_SCENE_ERROR("Cannot create index buffer with no indices");
   }
   max_index_ = *std::max_element(indices_.begin(), indices_.end());
 
@@ -57,11 +57,11 @@ void IndexBuffer::create() {
 
   if (vkQueueSubmit(command_pool_.queue(), 1, &submitInfo, VK_NULL_HANDLE) !=
       VK_SUCCESS) {
-    VKR_SCENE_ERROR("Failed to submit index upload command buffer");
+    VULKGRAPH_SCENE_ERROR("Failed to submit index upload command buffer");
   }
 
   if (vkQueueWaitIdle(command_pool_.queue()) != VK_SUCCESS) {
-    VKR_SCENE_ERROR("Failed to wait for index upload");
+    VULKGRAPH_SCENE_ERROR("Failed to wait for index upload");
   }
 }
 
@@ -77,4 +77,4 @@ void IndexBuffer::update(const std::vector<uint16_t> &indices) {
   create();
 }
 
-} // namespace vkr::scene
+} // namespace vulkgraph::scene

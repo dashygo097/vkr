@@ -1,16 +1,14 @@
-#include "vkr/exec/passes/present.hh"
-#include "vkr/exec/capability.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/exec/presentation.hh"
-#include "vkr/logger.hh"
-#include "vkr/pipeline/descriptors/layout.hh"
-#include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/descriptors/set.hh"
-#include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
-#include "vkr/pipeline/targets/swapchain.hh"
+#include "vulkgraph/exec/passes/present.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/exec/presentation.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/pipeline/descriptors/pool.hh"
+#include "vulkgraph/pipeline/descriptors/set.hh"
+#include "vulkgraph/pipeline/graphics_pipeline.hh"
+#include "vulkgraph/pipeline/targets/swapchain.hh"
+#include <utility>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 namespace {
 
 constexpr char vertexShader[] = R"glsl(#version 450
@@ -38,45 +36,54 @@ void main() {
 
 } // namespace
 
-PresentPass::PresentPass(Executor &executor, const Presentation &presentation,
-                         const core::Device &device, const Pass &source)
-    : executor_(executor), presentation_(presentation), device_(device),
-      source_(source), target_(device, presentation.swapchain()),
-      descriptor_layout_(device), descriptor_pool_(device), pipeline_(device) {}
+PresentPass::PresentPass(std::string name, Executor &executor,
+                         const core::Device &device,
+                         const Presentation &presentation)
+    : Pass(std::move(name)), executor_(executor), presentation_(presentation),
+      target_(device, presentation.swapchain()), descriptor_pool_(device),
+      pipeline_(device) {}
 
-auto PresentPass::dependencies() const
-    -> std::vector<std::reference_wrapper<const Pass>> {
-  return {source_};
+void PresentPass::update(const PresentPassDesc &desc) {
+  ensureConfigurable();
+  if (pipeline_.valid()) {
+    VULKGRAPH_EXEC_ERROR("PresentPass '{}' must be destroyed before updating its "
+                   "configuration",
+                   name());
+  }
+
+  pipe::DescriptorSetDesc layout;
+  layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
+  const auto frames = executor_.framesInFlight();
+  descriptor_sets_.clear();
+  descriptor_pool_.update(pipe::DescriptorPoolDesc::sets({layout}, frames));
+  auto sets = descriptor_pool_.allocate(layout, frames);
+  std::vector<std::vector<pipe::DescriptorSet>> descriptors(frames);
+  for (uint32_t frame = 0; frame < frames; ++frame) {
+    descriptors[frame].push_back(std::move(sets[frame]));
+  }
+  descriptor_sets_ = std::move(descriptors);
+  desc_ = desc;
 }
 
 void PresentPass::create() {
-  destroy();
-
-  const auto source = source_.capability<RenderTargetCapability>();
-  if (!source) {
-    VKR_EXEC_ERROR("Presentation source '{}' has no render target",
-                   source_.name());
+  if (descriptor_sets_.empty()) {
+    VULKGRAPH_EXEC_ERROR("PresentPass '{}' must be configured before create", name());
   }
 
-  target_.update({});
-
-  pipe::DescriptorSetLayoutDesc layout;
-  layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
-  descriptor_layout_.update(layout);
-
-  const auto frames = executor_.framesInFlight();
-  descriptor_pool_.update(pipe::DescriptorPoolDesc::sets(layout, frames));
-  descriptor_sets_.reserve(frames);
-  for (uint32_t frame = 0; frame < frames; ++frame) {
-    auto &set = descriptor_sets_.emplace_back(device_, descriptor_pool_,
-                                              descriptor_layout_);
-    set.texture(0, source->get().target(frame).color());
-    set.create();
+  if (!descriptor_pool_.valid()) {
+    descriptor_pool_.create();
+    for (auto &sets : descriptor_sets_) {
+      for (auto &set : sets) {
+        set.create();
+      }
+    }
   }
+  target_.update({.colorClear = desc_.colorClear});
 
   auto pipeline = pipe::GraphicsPipelineDesc::fullscreen("present");
   pipeline.rendering(target_.format());
-  pipeline.descriptorSetLayout(descriptor_layout_.layout())
+  pipeline.descriptorSetLayout(descriptorSets(0).front().layout());
+  pipeline
       .vertexShader(
           res::ShaderModuleDesc::vertexGlslSource(vertexShader, "present.vert"))
       .fragmentShader(res::ShaderModuleDesc::fragmentGlslSource(
@@ -86,23 +93,30 @@ void PresentPass::create() {
 
 void PresentPass::destroy() noexcept {
   pipeline_.destroy();
-  descriptor_sets_.clear();
+  for (auto &sets : descriptor_sets_) {
+    for (auto &set : sets) {
+      set.destroy();
+    }
+  }
   descriptor_pool_.destroy();
-  descriptor_layout_.destroy();
   target_.destroy();
 }
 
 void PresentPass::record() {
   if (!pipeline_.valid()) {
-    VKR_EXEC_ERROR("PresentPass recorded before create");
+    VULKGRAPH_EXEC_ERROR("PresentPass recorded before create");
   }
 
   executor_.beginRendering(target_, presentation_.imageIndex());
   executor_.bindPipeline(pipeline_);
-  executor_.bindDescriptorSet(pipeline_, 0,
-                              descriptor_sets_.at(executor_.frameSlot()));
+  auto &set = descriptorSets(executor_.frameSlot()).front();
+  set.flush();
+  const auto handle = set.set();
+  vkCmdBindDescriptorSets(executor_.commandBuffer(),
+                          VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_.layout(),
+                          0, 1, &handle, 0, nullptr);
   executor_.draw(3);
   executor_.endRendering();
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

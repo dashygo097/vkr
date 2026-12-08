@@ -1,55 +1,94 @@
-#include "vkr/exec/passes/raster.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/passes/raster.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
+#include <utility>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
-RasterPass::RasterPass(Executor &executor, const core::Device &device)
-    : GraphicsPass(executor, device) {}
+RasterPass::RasterPass(std::string name, Executor &executor,
+                       const core::Device &device)
+    : Pass(std::move(name)), executor_(executor), device_(device),
+      descriptor_pool_(device), pipeline_(device) {}
 
 RasterPass::~RasterPass() { destroy(); }
 
 void RasterPass::create() {
   validate(desc_);
   for (const auto &[mesh, instances] : meshes_) {
-    (void)validateMesh(mesh.get(), desc_.pipeline.vertexInput, instances);
+    const auto &source = mesh.get();
+    source.validate(desc_.pipeline.vertexInput, instances,
+                    source.indexBuffer());
   }
-  destroy();
 
   target_ = std::make_unique<pipe::OffscreenTarget>(device_);
   target_->update(desc_.target);
 
+  if (!descriptor_pool_.valid() && !desc_.descriptorLayouts.empty()) {
+    descriptor_pool_.create();
+    for (auto &sets : descriptor_sets_) {
+      for (auto &set : sets) {
+        set.create();
+      }
+    }
+  }
+
   auto pipeline = desc_.pipeline;
   pipeline.rendering(target_->desc());
-  createGraphics(std::move(pipeline), desc_.descriptorLayouts);
+  if (pipeline.layout.setLayouts.empty()) {
+    for (const auto &set : descriptor_sets_.front()) {
+      pipeline.layout.setLayouts.push_back(set.layout());
+    }
+  } else if (pipeline.layout.setLayouts.size() <
+             descriptor_sets_.front().size()) {
+    VULKGRAPH_EXEC_ERROR(
+        "Pass '{}' has more descriptor sets than its pipeline layout", name());
+  }
+  pipeline_.update(pipeline);
 }
 
 void RasterPass::destroy() noexcept {
-  destroyGraphics();
+  pipeline_.destroy();
+  for (auto &sets : descriptor_sets_) {
+    for (auto &set : sets) {
+      set.destroy();
+    }
+  }
+  descriptor_pool_.destroy();
   target_.reset();
 }
 
 void RasterPass::update(const RasterPassDesc &desc) {
   ensureConfigurable();
-  if (target_ || pipeline_) {
-    VKR_EXEC_ERROR("RasterPass '{}' must be destroyed before updating its "
+  if (target_ || pipeline_.valid()) {
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' must be destroyed before updating its "
                    "configuration",
                    name());
   }
   validate(desc);
   for (const auto &[mesh, instances] : meshes_) {
-    (void)validateMesh(mesh.get(), desc.pipeline.vertexInput, instances);
+    const auto &source = mesh.get();
+    source.validate(desc.pipeline.vertexInput, instances, source.indexBuffer());
   }
-  configureDescriptors(desc.descriptorLayouts.size());
+  const auto frames = executor_.framesInFlight();
+  descriptor_sets_.clear();
+  descriptor_pool_.update(
+      pipe::DescriptorPoolDesc::sets(desc.descriptorLayouts, frames));
+  descriptor_sets_.resize(frames);
+  for (const auto &layoutDesc : desc.descriptorLayouts) {
+    auto sets = descriptor_pool_.allocate(layoutDesc, frames);
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+      descriptor_sets_[frame].push_back(std::move(sets[frame]));
+    }
+  }
   desc_ = desc;
 }
 
 auto RasterPass::mesh(const scene::IMesh &mesh, uint32_t instanceCount)
     -> RasterPass & {
-  const auto &input =
-      pipeline_ ? pipeline_->desc().vertexInput : desc_.pipeline.vertexInput;
-  (void)validateMesh(mesh, input, instanceCount);
+  const auto &input = pipeline_.valid() ? pipeline_.desc().vertexInput
+                                        : desc_.pipeline.vertexInput;
+  mesh.validate(input, instanceCount, mesh.indexBuffer());
   const auto existing = std::find_if(
       meshes_.begin(), meshes_.end(), [&mesh](const auto &entry) -> bool {
         return std::addressof(entry.first.get()) == std::addressof(mesh);
@@ -63,15 +102,32 @@ auto RasterPass::mesh(const scene::IMesh &mesh, uint32_t instanceCount)
 }
 
 void RasterPass::record() {
-  if (!target_ || !pipeline_) {
-    VKR_EXEC_ERROR("RasterPass '{}' recorded before create", name());
+  if (!target_ || !pipeline_.valid()) {
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' recorded before create", name());
   }
 
   executor_.beginRendering(*target_);
 
-  bindPipeline();
+  executor_.bindPipeline(pipeline_);
+  const auto commands = executor_.commandBuffer();
+  uint32_t setIndex = 0;
+  for (auto &set : descriptorSets(executor_.frameSlot())) {
+    set.flush();
+    const auto handle = set.set();
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            pipeline_.layout(), setIndex++, 1, &handle, 0,
+                            nullptr);
+  }
+  const auto &input = pipeline_.desc().vertexInput;
   for (const auto &[mesh, instances] : meshes_) {
-    drawMesh(mesh.get(), instances);
+    const auto &source = mesh.get();
+    const auto indices = source.indexBuffer();
+    source.validate(input, instances, indices);
+    for (const auto &binding : input.bindings) {
+      executor_.bindVertexBuffer(binding.binding,
+                                 source.stream(binding.binding)->get());
+    }
+    executor_.drawIndexed(indices->get(), instances);
   }
 
   executor_.endRendering();
@@ -79,7 +135,7 @@ void RasterPass::record() {
 
 auto RasterPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
   if (!target_) {
-    VKR_EXEC_ERROR("RasterPass '{}' target requested before create", name());
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' target requested before create", name());
   }
 
   return *target_;
@@ -87,12 +143,28 @@ auto RasterPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
 
 void RasterPass::validate(const RasterPassDesc &desc) const {
   if (!desc.target.isValid()) {
-    VKR_EXEC_ERROR("RasterPass '{}' has an invalid target descriptor", name());
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' has an invalid target descriptor", name());
   }
   if (!desc.pipeline.isValid()) {
-    VKR_EXEC_ERROR("RasterPass '{}' has an invalid pipeline descriptor",
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' has an invalid pipeline descriptor",
                    name());
   }
 }
 
-} // namespace vkr::exec
+auto RasterPass::pipeline() noexcept
+    -> std::optional<std::reference_wrapper<pipe::GraphicsPipeline>> {
+  if (pipeline_.valid()) {
+    return pipeline_;
+  }
+  return std::nullopt;
+}
+
+auto RasterPass::pipeline() const noexcept
+    -> std::optional<std::reference_wrapper<const pipe::GraphicsPipeline>> {
+  if (pipeline_.valid()) {
+    return pipeline_;
+  }
+  return std::nullopt;
+}
+
+} // namespace vulkgraph::exec

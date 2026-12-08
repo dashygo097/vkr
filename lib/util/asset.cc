@@ -1,15 +1,15 @@
-#include "vkr/util/asset.hh"
-#include "vkr/logger.hh"
-#include "vkr/util/runtime_path.hh"
+#include "vulkgraph/util/asset.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/util/runtime_path.hh"
 #include <fstream>
 #include <sstream>
 #include <utility>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 void AssetSystem::update(const AssetDesc &desc) {
   if (!desc.isValid()) {
-    VKR_UTIL_ERROR("Invalid asset descriptor");
+    VULKGRAPH_UTIL_ERROR("Invalid asset descriptor");
   }
 
   auto resolved = desc;
@@ -19,10 +19,10 @@ void AssetSystem::update(const AssetDesc &desc) {
   }
   desc_ = std::move(resolved);
 
-  VKR_UTIL_DEBUG(
+  VULKGRAPH_UTIL_DEBUG(
       "Asset app root: {}",
       std::filesystem::path(desc_.appRoot).lexically_normal().string());
-  VKR_UTIL_DEBUG(
+  VULKGRAPH_UTIL_DEBUG(
       "Asset user root: {}",
       std::filesystem::path(desc_.userRoot).lexically_normal().string());
 }
@@ -32,7 +32,7 @@ auto AssetSystem::resolve(std::string_view logicalPath) const
   auto result = tryResolve(logicalPath);
 
   if (!result) {
-    VKR_UTIL_ERROR("Asset not found: {}", std::string(logicalPath));
+    VULKGRAPH_UTIL_ERROR("Asset not found: {}", std::string(logicalPath));
   }
 
   return *result;
@@ -74,7 +74,7 @@ auto AssetSystem::readText(std::string_view logicalPath) const -> std::string {
 
   std::ifstream file(path);
   if (!file) {
-    VKR_UTIL_ERROR("Failed to open text asset: {}", path.string());
+    VULKGRAPH_UTIL_ERROR("Failed to open text asset: {}", path.string());
   }
 
   std::ostringstream ss;
@@ -120,7 +120,7 @@ auto AssetSystem::resolveFromRoot(const std::filesystem::path &root,
   auto rel = std::filesystem::path(std::string(relativePath));
 
   if (!isSafeRelativePath(rel)) {
-    VKR_UTIL_WARN("Unsafe asset path rejected: {}", rel.string());
+    VULKGRAPH_UTIL_WARN("Unsafe asset path rejected: {}", rel.string());
     return std::nullopt;
   }
 
@@ -143,4 +143,4 @@ auto AssetSystem::resolveWithPrefix(std::string_view prefix,
   return resolve(logical);
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

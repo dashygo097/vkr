@@ -1,4 +1,4 @@
-add_vk_app(mmul
+add_vulkgraph_app(mmul
   SOURCES
     main.cpp
   ASSET_DIR 

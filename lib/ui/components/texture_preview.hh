@@ -1,13 +1,16 @@
 #pragma once
 
-#include "vkr/pipeline/descriptors/pool.hh"
-#include "vkr/pipeline/descriptors/set.hh"
-#include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/resource/buffers/uniform_buffer.hh"
-#include "vkr/resource/image_view.hh"
-#include "vkr/resource/sampler.hh"
-#include "vkr/scene/scene.hh"
-#include "vkr/ui/selection.hh"
+#include "vulkgraph/core/device.hh"
+#include "vulkgraph/pipeline/descriptors/pool.hh"
+#include "vulkgraph/pipeline/descriptors/set.hh"
+#include "vulkgraph/pipeline/graphics_pipeline.hh"
+#include "vulkgraph/resource/buffer.hh"
+#include "vulkgraph/resource/buffers/uniform_buffer.hh"
+#include "vulkgraph/resource/image.hh"
+#include "vulkgraph/resource/image_view.hh"
+#include "vulkgraph/resource/sampler.hh"
+#include "vulkgraph/scene/scene.hh"
+#include "vulkgraph/ui/selection.hh"
 #include <array>
 #include <cstdint>
 #include <imgui.h>
@@ -16,14 +19,14 @@
 #include <string_view>
 #include <vector>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 // Inspector implementation. Does not own the inspected images.
 class TexturePreview final {
 public:
   TexturePreview(const core::Device &device, VkFormat colorFormat,
-                 uint32_t framesInFlight,
-                 const scene::Scene &scene, const Selection &selection);
+                 uint32_t framesInFlight, const scene::Scene &scene,
+                 const Selection &selection);
   ~TexturePreview();
 
   TexturePreview(const TexturePreview &) = delete;
@@ -84,8 +87,6 @@ private:
   const scene::Scene &scene_;
   const Selection &selection_;
 
-  pipe::DescriptorSetLayout image_layout_;
-  pipe::DescriptorSetLayout parameter_layout_;
   pipe::DescriptorPool descriptor_pool_;
   std::vector<pipe::DescriptorSet> image_sets_{};
   std::vector<pipe::DescriptorSet> parameter_sets_{};
@@ -125,4 +126,4 @@ private:
   static void bind(const ImDrawList *, const ImDrawCmd *command);
 };
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

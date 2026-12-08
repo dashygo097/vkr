@@ -1,7 +1,7 @@
-#include "vkr/core/debug_messenger.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/debug_messenger.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
   VkDebugUtilsMessengerCreateInfoEXT createInfo{};
@@ -11,17 +11,17 @@ DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
       reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
           vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
   if (!createDebugUtilsMessenger) {
-    VKR_CORE_WARN("Vulkan debug messenger is unavailable");
+    VULKGRAPH_CORE_WARN("Vulkan debug messenger is unavailable");
     return;
   }
 
   const auto result = createDebugUtilsMessenger(instance_, &createInfo, nullptr,
                                                 &vk_messenger_);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to create Vulkan debug messenger. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to create Vulkan debug messenger. VkResult: {}",
                    static_cast<int>(result));
   }
-  VKR_CORE_DEBUG("Vulkan debug messenger created");
+  VULKGRAPH_CORE_DEBUG("Vulkan debug messenger created");
 }
 
 DebugMessenger::~DebugMessenger() {
@@ -79,4 +79,4 @@ DebugMessenger::debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
   return VK_FALSE;
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

@@ -1,12 +1,34 @@
-#include "vkr/pipeline/compute_pipeline.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/pipeline/compute_pipeline.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::pipe {
+namespace vulkgraph::pipe {
 
 ComputePipeline::ComputePipeline(const core::Device &device)
     : device_(device) {}
 
 ComputePipeline::~ComputePipeline() { destroy(); }
+
+ComputePipeline::Version::Version(const core::Device &device,
+                                  const VkPipelineLayoutCreateInfo &layoutInfo,
+                                  VkComputePipelineCreateInfo pipelineInfo,
+                                  std::string_view name)
+    : device_(device) {
+  if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
+                             &layout_) != VK_SUCCESS) {
+    VULKGRAPH_PIPE_ERROR("Failed to create compute pipeline layout for '{}'", name);
+  }
+
+  pipelineInfo.layout = layout_;
+  if (vkCreateComputePipelines(device_.device(), VK_NULL_HANDLE, 1,
+                               &pipelineInfo, nullptr,
+                               &pipeline_) != VK_SUCCESS) {
+    if (pipeline_ != VK_NULL_HANDLE) {
+      vkDestroyPipeline(device_.device(), pipeline_, nullptr);
+    }
+    vkDestroyPipelineLayout(device_.device(), layout_, nullptr);
+    VULKGRAPH_PIPE_ERROR("Failed to create compute pipeline '{}'", name);
+  }
+}
 
 ComputePipeline::Version::~Version() {
   if (pipeline_ != VK_NULL_HANDLE) {
@@ -26,7 +48,7 @@ auto ComputePipeline::update(const ComputePipelineDesc &desc) -> bool {
   auto nextDesc = desc;
 
   if (!nextDesc.isValid()) {
-    VKR_PIPE_ERROR("Invalid compute pipeline descriptor");
+    VULKGRAPH_PIPE_ERROR("Invalid compute pipeline descriptor");
   }
 
   auto shaderDesc = nextDesc.shader;
@@ -36,7 +58,7 @@ auto ComputePipeline::update(const ComputePipelineDesc &desc) -> bool {
   nextShaderModule->update(shaderDesc);
 
   if (!nextShaderModule->valid()) {
-    VKR_PIPE_ERROR("Failed to create compute shader module for pipeline '{}'",
+    VULKGRAPH_PIPE_ERROR("Failed to create compute shader module for pipeline '{}'",
                    nextDesc.name);
   }
 
@@ -59,33 +81,22 @@ auto ComputePipeline::update(const ComputePipelineDesc &desc) -> bool {
                                        ? nullptr
                                        : nextDesc.layout.pushConstants.data();
 
-  auto next = std::make_shared<Version>(device_);
-  if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
-                             &next->layout_) != VK_SUCCESS) {
-    VKR_PIPE_ERROR("Failed to create compute pipeline layout for '{}'",
-                   nextDesc.name);
-  }
-
   VkComputePipelineCreateInfo pipelineInfo{};
   pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
   pipelineInfo.stage = shaderStage;
-  pipelineInfo.layout = next->layout_;
   pipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
   pipelineInfo.basePipelineIndex = -1;
 
-  if (vkCreateComputePipelines(device_.device(), VK_NULL_HANDLE, 1,
-                               &pipelineInfo, nullptr,
-                               &next->pipeline_) != VK_SUCCESS) {
-    VKR_PIPE_ERROR("Failed to create compute pipeline '{}'", nextDesc.name);
-  }
+  auto next = std::make_shared<Version>(device_, layoutInfo, pipelineInfo,
+                                        nextDesc.name);
 
   shader_module_ = std::move(nextShaderModule);
   desc_ = std::move(nextDesc);
   version_ = std::move(next);
   ++revision_;
 
-  VKR_PIPE_DEBUG("Compute pipeline '{}' created", desc_.name);
+  VULKGRAPH_PIPE_DEBUG("Compute pipeline '{}' created", desc_.name);
   return true;
 }
 
-} // namespace vkr::pipe
+} // namespace vulkgraph::pipe

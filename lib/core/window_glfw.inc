@@ -1,11 +1,11 @@
 #include <GLFW/glfw3.h>
 #include <cstddef>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 namespace {
 
 std::size_t glfw_owned_windows = 0;
-bool glfw_initialized_by_vkr = false;
+bool glfw_initialized_by_vulkgraph = false;
 
 } // namespace
 
@@ -19,9 +19,9 @@ auto Window::create(const WindowDesc &desc) -> NativeWindow & {
     const bool needsInit = glfwGetError(nullptr) == GLFW_NOT_INITIALIZED;
     glfwSetErrorCallback(callback);
     if (needsInit && !glfwInit()) {
-      VKR_CORE_ERROR("Failed to initialize GLFW");
+      VULKGRAPH_CORE_ERROR("Failed to initialize GLFW");
     }
-    glfw_initialized_by_vkr = needsInit;
+    glfw_initialized_by_vulkgraph = needsInit;
   }
 
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -30,11 +30,11 @@ auto Window::create(const WindowDesc &desc) -> NativeWindow & {
                                   static_cast<int>(desc.height),
                                   desc.title.c_str(), nullptr, nullptr);
   if (!window) {
-    if (glfw_owned_windows == 0 && glfw_initialized_by_vkr) {
+    if (glfw_owned_windows == 0 && glfw_initialized_by_vulkgraph) {
       glfwTerminate();
-      glfw_initialized_by_vkr = false;
+      glfw_initialized_by_vulkgraph = false;
     }
-    VKR_CORE_ERROR("Failed to create GLFW window");
+    VULKGRAPH_CORE_ERROR("Failed to create GLFW window");
   }
 
   ++glfw_owned_windows;
@@ -43,9 +43,9 @@ auto Window::create(const WindowDesc &desc) -> NativeWindow & {
 
 void Window::destroy(NativeWindow &window) noexcept {
   glfwDestroyWindow(&window);
-  if (--glfw_owned_windows == 0 && glfw_initialized_by_vkr) {
+  if (--glfw_owned_windows == 0 && glfw_initialized_by_vulkgraph) {
     glfwTerminate();
-    glfw_initialized_by_vkr = false;
+    glfw_initialized_by_vulkgraph = false;
   }
 }
 
@@ -88,4 +88,4 @@ void Window::pollEvents() {
 
 void Window::waitEvents() { glfwWaitEvents(); }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

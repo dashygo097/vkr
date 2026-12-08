@@ -1,16 +1,16 @@
-#include "vkr/exec/presentation.hh"
-#include "vkr/core/swapchain.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/presentation.hh"
+#include "vulkgraph/core/swapchain.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 Presentation::Presentation(Executor &executor, const core::Swapchain &swapchain)
     : executor_(executor), swapchain_(swapchain) {
-  const auto &device = executor_.device_;
+  const auto &device = executor_.device();
   if (!(executor_.queueFlags() & VK_QUEUE_GRAPHICS_BIT) ||
       !device.supportsPresent() || swapchain_.imageCount() == 0) {
-    VKR_EXEC_ERROR("Presentation requires a graphics queue and a swapchain");
+    VULKGRAPH_EXEC_ERROR("Presentation requires a graphics queue and a swapchain");
   }
 
   image_available_.reserve(executor_.framesInFlight());
@@ -26,18 +26,18 @@ Presentation::Presentation(Executor &executor, const core::Swapchain &swapchain)
 Presentation::~Presentation() {
   if (presentation_pending_) {
     executor_.waitForPendingSubmissions();
-    vkQueueWaitIdle(executor_.device_.presentQueue());
+    vkQueueWaitIdle(executor_.device().presentQueue());
   }
 }
 
 auto Presentation::acquire(uint64_t timeout) -> VkResult {
   if (image_index_) {
-    VKR_EXEC_ERROR("Present the acquired image before acquiring another one");
+    VULKGRAPH_EXEC_ERROR("Present the acquired image before acquiring another one");
   }
   executor_.waitForFrame();
   uint32_t index = 0;
   const auto result = vkAcquireNextImageKHR(
-      executor_.device_.device(), swapchain_.swapchain(), timeout,
+      executor_.device().device(), swapchain_.swapchain(), timeout,
       image_available_.at(executor_.frameSlot()).semaphore(), VK_NULL_HANDLE,
       &index);
   if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
@@ -71,14 +71,14 @@ auto Presentation::present() -> VkResult {
   info.pSwapchains = &swapchain;
   info.pImageIndices = &index;
   presentation_pending_ = true;
-  return vkQueuePresentKHR(executor_.device_.presentQueue(), &info);
+  return vkQueuePresentKHR(executor_.device().presentQueue(), &info);
 }
 
 auto Presentation::imageIndex() const -> uint32_t {
   if (!image_index_) {
-    VKR_EXEC_ERROR("Presentation has no acquired image");
+    VULKGRAPH_EXEC_ERROR("Presentation has no acquired image");
   }
   return *image_index_;
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

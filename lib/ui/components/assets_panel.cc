@@ -1,4 +1,4 @@
-#include "vkr/ui/components/assets_panel.hh"
+#include "vulkgraph/ui/components/assets_panel.hh"
 #include "panel_text.hh"
 #include <algorithm>
 #include <filesystem>
@@ -6,7 +6,7 @@
 #include <system_error>
 #include <vector>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 namespace {
 
@@ -181,4 +181,4 @@ void AssetsPanel::render() {
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

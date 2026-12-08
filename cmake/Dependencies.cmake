@@ -1,10 +1,10 @@
 # Find and configure all external dependencies
 
-set(vkr_build_shared_libs "${BUILD_SHARED_LIBS}")
+set(vulkgraph_build_shared_libs "${BUILD_SHARED_LIBS}")
 set(BUILD_SHARED_LIBS OFF)
 
 add_subdirectory(3rdparty/Vulkan-Headers EXCLUDE_FROM_ALL)
-find_package(Vulkan REQUIRED COMPONENTS ${VKR_PLATFORM_VULKAN_COMPONENTS})
+find_package(Vulkan REQUIRED COMPONENTS ${VULKGRAPH_PLATFORM_VULKAN_COMPONENTS})
 
 set(SHADERC_GLSLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/glslang")
 set(SHADERC_SPIRV_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/SPIRV-Headers")
@@ -39,19 +39,19 @@ endif()
 
 if(WINDOW_BACKEND STREQUAL "GLFW")
   find_package(glfw3 CONFIG REQUIRED)
-  set(VKR_WINDOW_LIBRARY glfw)
-  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_glfw)
-  set(VKR_WINDOW_BACKEND_VERSION "${glfw3_VERSION}")
+  set(VULKGRAPH_WINDOW_LIBRARY glfw)
+  set(VULKGRAPH_IMGUI_PLATFORM_BACKEND imgui_impl_glfw)
+  set(VULKGRAPH_WINDOW_BACKEND_VERSION "${glfw3_VERSION}")
 
 elseif(WINDOW_BACKEND STREQUAL "SDL3")
   find_package(SDL3 CONFIG REQUIRED)
-  set(VKR_WINDOW_LIBRARY SDL3::SDL3)
-  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_sdl3)
-  set(VKR_WINDOW_BACKEND_VERSION "${SDL3_VERSION}")
+  set(VULKGRAPH_WINDOW_LIBRARY SDL3::SDL3)
+  set(VULKGRAPH_IMGUI_PLATFORM_BACKEND imgui_impl_sdl3)
+  set(VULKGRAPH_WINDOW_BACKEND_VERSION "${SDL3_VERSION}")
 
 elseif(WINDOW_BACKEND STREQUAL "ANDROID")
-  set(VKR_WINDOW_LIBRARY android)
-  set(VKR_IMGUI_PLATFORM_BACKEND imgui_impl_android)
+  set(VULKGRAPH_WINDOW_LIBRARY android)
+  set(VULKGRAPH_IMGUI_PLATFORM_BACKEND imgui_impl_android)
 
 endif()
 
@@ -67,7 +67,7 @@ add_library(imgui STATIC
   3rdparty/imgui/imgui_tables.cpp
   3rdparty/imgui/imgui_widgets.cpp
   3rdparty/imgui/imgui_demo.cpp
-  3rdparty/imgui/backends/${VKR_IMGUI_PLATFORM_BACKEND}.cpp
+  3rdparty/imgui/backends/${VULKGRAPH_IMGUI_PLATFORM_BACKEND}.cpp
   3rdparty/imgui/backends/imgui_impl_vulkan.cpp
 )
 set_target_properties(imgui PROPERTIES
@@ -76,10 +76,10 @@ set_target_properties(imgui PROPERTIES
 target_include_directories(imgui PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui>"
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/imgui/backends>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/imgui>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/imgui/backends>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vulkgraph/thirdparty/imgui>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vulkgraph/thirdparty/imgui/backends>"
 )
-target_link_libraries(imgui PRIVATE ${VKR_WINDOW_LIBRARY} Vulkan::Vulkan)
+target_link_libraries(imgui PRIVATE ${VULKGRAPH_WINDOW_LIBRARY} Vulkan::Vulkan)
 
 add_library(ImGuiColorTextEdit STATIC 3rdparty/ImGuiColorTextEdit/TextEditor.cpp)
 set_target_properties(ImGuiColorTextEdit PROPERTIES
@@ -87,24 +87,24 @@ set_target_properties(ImGuiColorTextEdit PROPERTIES
 )
 target_include_directories(ImGuiColorTextEdit PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuiColorTextEdit>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/ImGuiColorTextEdit>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vulkgraph/thirdparty/ImGuiColorTextEdit>"
 )
 target_link_libraries(ImGuiColorTextEdit PUBLIC imgui)
 
 add_library(stb INTERFACE)
 target_include_directories(stb INTERFACE
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/stb>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/stb>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vulkgraph/thirdparty/stb>"
 )
 
 set_property(TARGET imguizmo PROPERTY INTERFACE_INCLUDE_DIRECTORIES
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/ImGuizmo/src>"
-  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vkr/thirdparty/ImGuizmo>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/vulkgraph/thirdparty/ImGuizmo>"
 )
 target_include_directories(tomlplusplus_tomlplusplus INTERFACE
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 target_link_libraries(imguizmo PUBLIC imgui)
 
-set(BUILD_SHARED_LIBS "${vkr_build_shared_libs}")
-unset(vkr_build_shared_libs)
+set(BUILD_SHARED_LIBS "${vulkgraph_build_shared_libs}")
+unset(vulkgraph_build_shared_libs)

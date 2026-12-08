@@ -1,10 +1,10 @@
-#include "vkr/exec/profiler.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/profiler.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <numeric>
 #include <unordered_map>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 struct ProfileScope {
   std::string name{};
@@ -60,7 +60,7 @@ auto ProfileReport::aggregate(const std::vector<ProfileReport> &reports)
 
 void ProfileReport::log() const {
   if (empty()) {
-    VKR_EXEC_INFO("profile report: no samples");
+    VULKGRAPH_EXEC_INFO("profile report: no samples");
     return;
   }
 
@@ -69,9 +69,9 @@ void ProfileReport::log() const {
     if (samples.empty()) {
       return;
     }
-    VKR_EXEC_INFO("{} profile report:", label);
+    VULKGRAPH_EXEC_INFO("{} profile report:", label);
     for (const auto &sample : samples) {
-      VKR_EXEC_INFO("  {}: captures={}, min={:.6f} ms, mean={:.6f} ms, "
+      VULKGRAPH_EXEC_INFO("  {}: captures={}, min={:.6f} ms, mean={:.6f} ms, "
                     "median={:.6f} ms, max={:.6f} ms",
                     sample.name, sample.captureCount, sample.minMilliseconds,
                     sample.milliseconds, sample.medianMilliseconds,
@@ -93,17 +93,17 @@ Profiler::~Profiler() { destroy(); }
 
 void Profiler::create() {
   if (!desc_.isValid()) {
-    VKR_EXEC_ERROR("ProfilerDesc is invalid");
+    VULKGRAPH_EXEC_ERROR("ProfilerDesc is invalid");
   }
 
   if (!desc_.enableGpuTimestamps) {
-    VKR_EXEC_DEBUG("Device profiler disabled by config");
+    VULKGRAPH_EXEC_DEBUG("Device profiler disabled by config");
     return;
   }
 
   const auto &families = device_.queueFamilies();
   if (command_pool_.queueFamily() >= families.size()) {
-    VKR_EXEC_WARN(
+    VULKGRAPH_EXEC_WARN(
         "Device profiler disabled: command pool queue family {} is out "
         "of range",
         command_pool_.queueFamily());
@@ -113,7 +113,7 @@ void Profiler::create() {
   timestamp_valid_bits_ =
       families[command_pool_.queueFamily()].timestampValidBits;
   if (timestamp_valid_bits_ == 0) {
-    VKR_EXEC_WARN("Device profiler disabled: queue family {} does not support "
+    VULKGRAPH_EXEC_WARN("Device profiler disabled: queue family {} does not support "
                   "timestamps",
                   command_pool_.queueFamily());
     return;
@@ -121,7 +121,7 @@ void Profiler::create() {
 
   timestamp_period_ = device_.properties().limits.timestampPeriod;
   if (timestamp_period_ <= 0.0F) {
-    VKR_EXEC_WARN("Device profiler disabled: invalid timestamp period");
+    VULKGRAPH_EXEC_WARN("Device profiler disabled: invalid timestamp period");
     return;
   }
 
@@ -132,14 +132,14 @@ void Profiler::create() {
 
   if (vkCreateQueryPool(device_.device(), &queryPoolInfo, nullptr,
                         &query_pool_) != VK_SUCCESS) {
-    VKR_EXEC_WARN("Device profiler disabled: failed to create timestamp query "
+    VULKGRAPH_EXEC_WARN("Device profiler disabled: failed to create timestamp query "
                   "pool");
     query_pool_ = VK_NULL_HANDLE;
     return;
   }
 
   enabled_ = true;
-  VKR_EXEC_DEBUG("Device profiler enabled: maxScopes={}, timestampPeriod={} ns",
+  VULKGRAPH_EXEC_DEBUG("Device profiler enabled: maxScopes={}, timestampPeriod={} ns",
                  desc_.maxScopes, timestamp_period_);
 }
 
@@ -159,7 +159,7 @@ void Profiler::beginFrame(VkCommandBuffer commandBuffer) {
   }
 
   if (commandBuffer == VK_NULL_HANDLE) {
-    VKR_EXEC_ERROR("Profiler::beginFrame received null command buffer");
+    VULKGRAPH_EXEC_ERROR("Profiler::beginFrame received null command buffer");
   }
 
   scopes_.clear();
@@ -176,11 +176,11 @@ void Profiler::endFrame(VkCommandBuffer) {
   }
 
   if (!frame_active_) {
-    VKR_EXEC_ERROR("Profiler::endFrame called without active frame");
+    VULKGRAPH_EXEC_ERROR("Profiler::endFrame called without active frame");
   }
 
   if (!scope_stack_.empty()) {
-    VKR_EXEC_ERROR("Profiler frame ended with {} active scope(s)",
+    VULKGRAPH_EXEC_ERROR("Profiler frame ended with {} active scope(s)",
                    scope_stack_.size());
   }
 
@@ -194,15 +194,15 @@ void Profiler::beginScope(VkCommandBuffer commandBuffer, std::string_view name,
   }
 
   if (!frame_active_) {
-    VKR_EXEC_ERROR("Profiler::beginScope called without active frame");
+    VULKGRAPH_EXEC_ERROR("Profiler::beginScope called without active frame");
   }
 
   if (commandBuffer == VK_NULL_HANDLE) {
-    VKR_EXEC_ERROR("Profiler::beginScope received null command buffer");
+    VULKGRAPH_EXEC_ERROR("Profiler::beginScope received null command buffer");
   }
 
   if (next_query_ + 1 >= queryCount()) {
-    VKR_EXEC_WARN("Device profiler scope limit reached, skipping scope '{}'",
+    VULKGRAPH_EXEC_WARN("Device profiler scope limit reached, skipping scope '{}'",
                   std::string(name));
     return;
   }
@@ -227,15 +227,15 @@ void Profiler::endScope(VkCommandBuffer commandBuffer,
   }
 
   if (!frame_active_) {
-    VKR_EXEC_ERROR("Profiler::endScope called without active frame");
+    VULKGRAPH_EXEC_ERROR("Profiler::endScope called without active frame");
   }
 
   if (commandBuffer == VK_NULL_HANDLE) {
-    VKR_EXEC_ERROR("Profiler::endScope received null command buffer");
+    VULKGRAPH_EXEC_ERROR("Profiler::endScope received null command buffer");
   }
 
   if (scope_stack_.empty()) {
-    VKR_EXEC_WARN("Device profiler endScope called without an active scope");
+    VULKGRAPH_EXEC_WARN("Device profiler endScope called without an active scope");
     return;
   }
 
@@ -261,7 +261,7 @@ auto Profiler::collect() -> ProfileReport {
       VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
 
   if (result != VK_SUCCESS) {
-    VKR_EXEC_WARN("Failed to collect device profiler timestamp results");
+    VULKGRAPH_EXEC_WARN("Failed to collect device profiler timestamp results");
     return report;
   }
 
@@ -304,4 +304,4 @@ auto Profiler::timestampDelta(uint64_t begin, uint64_t end) const -> uint64_t {
   return (mask - begin) + end + 1U;
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

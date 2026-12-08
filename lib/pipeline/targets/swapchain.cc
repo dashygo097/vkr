@@ -1,12 +1,12 @@
-#include "vkr/pipeline/targets/swapchain.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/pipeline/targets/swapchain.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::pipe {
+namespace vulkgraph::pipe {
 
 void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
   const auto &images = swapchain_.images();
   if (images.empty()) {
-    VKR_PIPE_ERROR("SwapchainTarget requires a created swapchain");
+    VULKGRAPH_PIPE_ERROR("SwapchainTarget requires a created swapchain");
   }
 
   std::vector<std::unique_ptr<res::ImageView>> views;
@@ -22,7 +22,7 @@ void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
     auto attachment = *desc.depthStencil;
     attachment.extent = extent();
     if ((attachment.usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0) {
-      VKR_PIPE_ERROR(
+      VULKGRAPH_PIPE_ERROR(
           "SwapchainTarget requires a depth/stencil format and usage");
     }
     depthStencil = std::make_unique<Attachment>(device_);
@@ -43,7 +43,7 @@ void SwapchainTarget::destroy() noexcept {
 auto SwapchainTarget::imageView(size_t index) const -> VkImageView {
   if (view_swapchain_ == VK_NULL_HANDLE ||
       view_swapchain_ != swapchain_.swapchain()) {
-    VKR_PIPE_ERROR(
+    VULKGRAPH_PIPE_ERROR(
         "SwapchainTarget views must be created for the current swapchain");
   }
   return views_.at(index)->imageView();
@@ -63,9 +63,9 @@ auto SwapchainTarget::colorInfo(size_t index) const
 
 auto SwapchainTarget::depthStencil() const -> const Attachment & {
   if (!depth_stencil_) {
-    VKR_PIPE_ERROR("SwapchainTarget has no depth/stencil attachment");
+    VULKGRAPH_PIPE_ERROR("SwapchainTarget has no depth/stencil attachment");
   }
   return *depth_stencil_;
 }
 
-} // namespace vkr::pipe
+} // namespace vulkgraph::pipe

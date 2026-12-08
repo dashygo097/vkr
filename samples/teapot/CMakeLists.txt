@@ -1,4 +1,4 @@
-add_vk_app(teapot
+add_vulkgraph_app(teapot
   SOURCES
     main.cpp
   ASSET_DIR

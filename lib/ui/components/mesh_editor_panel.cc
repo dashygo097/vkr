@@ -1,8 +1,8 @@
-#include "vkr/ui/components/mesh_editor_panel.hh"
+#include "vulkgraph/ui/components/mesh_editor_panel.hh"
 #include <imgui.h>
 #include <utility>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 MeshEditorPanel::MeshEditorPanel(const scene::Scene &scene,
                                  const Selection &selection,
@@ -46,4 +46,4 @@ void MeshEditorPanel::render() {
   ImGui::EndChild();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

@@ -1,8 +1,8 @@
-#include "vkr/ui/components/resource_tree.hh"
+#include "vulkgraph/ui/components/resource_tree.hh"
 #include <algorithm>
 #include <utility>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 ResourceTree::ResourceTree(const scene::Scene &scene,
                            const Selection &selection,
@@ -105,4 +105,4 @@ void ResourceTree::renderCategory(SelectionType type, std::string_view label,
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

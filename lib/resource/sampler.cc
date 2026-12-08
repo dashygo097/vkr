@@ -1,8 +1,8 @@
-#include "vkr/resource/sampler.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/resource/sampler.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 
-namespace vkr::res {
+namespace vulkgraph::res {
 
 Sampler::Sampler(const core::Device &device) : device_(device) {}
 
@@ -18,7 +18,7 @@ void Sampler::create() {
 
   if (effective.anisotropyEnable == VK_TRUE) {
     if (features.samplerAnisotropy == VK_FALSE) {
-      VKR_RES_ERROR("Sampler anisotropy requested, but physical device does "
+      VULKGRAPH_RES_ERROR("Sampler anisotropy requested, but physical device does "
                     "not support samplerAnisotropy");
     }
 
@@ -48,7 +48,7 @@ void Sampler::create() {
 
   if (vkCreateSampler(device_.device(), &samplerInfo, nullptr, &vk_sampler_) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to create sampler");
+    VULKGRAPH_RES_ERROR("Failed to create sampler");
   }
 
   desc_ = effective;
@@ -67,4 +67,4 @@ void Sampler::update(const SamplerDesc &desc) {
   create();
 }
 
-} // namespace vkr::res
+} // namespace vulkgraph::res

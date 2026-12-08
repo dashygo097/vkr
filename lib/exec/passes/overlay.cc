@@ -1,18 +1,11 @@
-#include "vkr/exec/passes/overlay.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/passes/overlay.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <unordered_set>
 #include <utility>
 
-namespace vkr::exec {
-
-auto OverlayPass::dependencies() const
-    -> std::vector<std::reference_wrapper<const Pass>> {
-  auto result = GraphicsPass::dependencies();
-  result.emplace_back(source_);
-  return result;
-}
+namespace vulkgraph::exec {
 
 auto OverlayPassDesc::wireframe(pipe::GraphicsPipelineDesc pipelineDesc)
     -> OverlayPassDesc {
@@ -42,65 +35,100 @@ void main() {
   return desc;
 }
 
-OverlayPass::OverlayPass(Executor &executor, const core::Device &device,
-                         const core::CommandPool &commandPool, Pass &source)
-    : GraphicsPass(executor, device), command_pool_(commandPool),
-      source_(source) {}
+OverlayPass::OverlayPass(std::string name, Executor &executor,
+                         const core::Device &device,
+                         const core::CommandPool &commandPool,
+                         const Pass &source)
+    : Pass(std::move(name)), executor_(executor), device_(device),
+      command_pool_(commandPool), source_(source), descriptor_pool_(device),
+      pipeline_(device) {
+  dependsOn(source_);
+}
 
 OverlayPass::~OverlayPass() { destroy(); }
 
 void OverlayPass::update(const OverlayPassDesc &desc) {
   ensureConfigurable();
-  if (pipeline_) {
-    VKR_EXEC_ERROR("OverlayPass '{}' must be destroyed before updating its "
+  if (pipeline_.valid()) {
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' must be destroyed before updating its "
                    "configuration",
                    name());
   }
   validate(desc);
   if (mesh_) {
-    (void)validateMesh(mesh_->get(), desc.pipeline.vertexInput, instances_);
+    const auto &mesh = mesh_->get();
+    mesh.validate(desc.pipeline.vertexInput, instances_, mesh.indexBuffer());
   }
-  configureDescriptors(desc.descriptorLayouts.size());
+  const auto frames = executor_.framesInFlight();
+  descriptor_sets_.clear();
+  descriptor_pool_.update(
+      pipe::DescriptorPoolDesc::sets(desc.descriptorLayouts, frames));
+  descriptor_sets_.resize(frames);
+  for (const auto &layoutDesc : desc.descriptorLayouts) {
+    auto sets = descriptor_pool_.allocate(layoutDesc, frames);
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+      descriptor_sets_[frame].push_back(std::move(sets[frame]));
+    }
+  }
   desc_ = desc;
 }
 
 void OverlayPass::create() {
   validate(desc_);
-  destroy();
 
-  target_source_ = source_.capability<RenderTargetCapability>();
-  if (!target_source_) {
-    VKR_EXEC_ERROR("OverlayPass '{}' source '{}' has no render target", name(),
-                   source_.name());
+  if (!descriptor_pool_.valid() && !desc_.descriptorLayouts.empty()) {
+    descriptor_pool_.create();
+    for (auto &sets : descriptor_sets_) {
+      for (auto &set : sets) {
+        set.create();
+      }
+    }
   }
 
   auto pipeline = desc_.pipeline;
   const auto depthFormat = validateTargets();
   pipeline.rendering(target(0).color().desc().format, depthFormat);
-  createGraphics(std::move(pipeline), desc_.descriptorLayouts);
+  if (pipeline.layout.setLayouts.empty()) {
+    for (const auto &set : descriptor_sets_.front()) {
+      pipeline.layout.setLayouts.push_back(set.layout());
+    }
+  } else if (pipeline.layout.setLayouts.size() <
+             descriptor_sets_.front().size()) {
+    VULKGRAPH_EXEC_ERROR(
+        "Pass '{}' has more descriptor sets than its pipeline layout", name());
+  }
+  pipeline_.update(pipeline);
   if (mesh_) {
-    line_indices_ = createIndices(
-        validateMesh(mesh_->get(), desc_.pipeline.vertexInput, instances_));
+    const auto &mesh = mesh_->get();
+    const auto triangles = mesh.indexBuffer();
+    mesh.validate(desc_.pipeline.vertexInput, instances_, triangles);
+    line_indices_ = createIndices(triangles->get());
   }
 }
 
 void OverlayPass::destroy() noexcept {
   line_indices_.reset();
-  destroyGraphics();
-  target_source_.reset();
+  pipeline_.destroy();
+  for (auto &sets : descriptor_sets_) {
+    for (auto &set : sets) {
+      set.destroy();
+    }
+  }
+  descriptor_pool_.destroy();
 }
 
 auto OverlayPass::mesh(const scene::IMesh &mesh, uint32_t instances)
     -> OverlayPass & {
-  const auto &input =
-      pipeline_ ? pipeline_->desc().vertexInput : desc_.pipeline.vertexInput;
-  const auto &triangles = validateMesh(mesh, input, instances);
-  if (triangles.indices().size() % 3 != 0) {
-    VKR_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
+  const auto &input = pipeline_.valid() ? pipeline_.desc().vertexInput
+                                        : desc_.pipeline.vertexInput;
+  const auto triangles = mesh.indexBuffer();
+  mesh.validate(input, instances, triangles);
+  if (triangles->get().indices().size() % 3 != 0) {
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
                    name());
   }
-  if (pipeline_) {
-    auto next = createIndices(triangles);
+  if (pipeline_.valid()) {
+    auto next = createIndices(triangles->get());
     if (line_indices_) {
       device_.waitIdle();
     }
@@ -121,26 +149,27 @@ void OverlayPass::clearMesh() {
 
 auto OverlayPass::target(uint32_t frameIndex) const
     -> const pipe::OffscreenTarget & {
-  if (!target_source_) {
-    VKR_EXEC_ERROR("OverlayPass '{}' target requested before create", name());
+  const auto target = source_.capability<RenderTargetCapability>();
+  if (!target) {
+    VULKGRAPH_EXEC_ERROR("Overlay source '{}' has no render target", source_.name());
   }
-  return target_source_->get().target(frameIndex);
+  return target->get().target(frameIndex);
 }
 
 void OverlayPass::record() {
-  if (!pipeline_) {
-    VKR_EXEC_ERROR("OverlayPass '{}' recorded before create", name());
+  if (!pipeline_.valid()) {
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' recorded before create", name());
   }
   if (!mesh_) {
     return;
   }
 
   if (!line_indices_) {
-    VKR_EXEC_ERROR("OverlayPass '{}' selected mesh has no line indices",
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' selected mesh has no line indices",
                    name());
   }
   const auto &output = target(executor_.frameSlot());
-  const auto &pipelineDesc = pipeline_->desc();
+  const auto &pipelineDesc = pipeline_.desc();
   VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT;
   if (pipelineDesc.depthFormat != VK_FORMAT_UNDEFINED) {
     aspects |= VK_IMAGE_ASPECT_DEPTH_BIT;
@@ -149,8 +178,24 @@ void OverlayPass::record() {
     aspects |= VK_IMAGE_ASPECT_STENCIL_BIT;
   }
   executor_.beginRendering(output, VK_ATTACHMENT_LOAD_OP_LOAD, aspects);
-  bindPipeline();
-  drawMesh(mesh_->get(), instances_, std::cref(*line_indices_));
+  executor_.bindPipeline(pipeline_);
+  const auto commands = executor_.commandBuffer();
+  uint32_t setIndex = 0;
+  for (auto &set : descriptorSets(executor_.frameSlot())) {
+    set.flush();
+    const auto handle = set.set();
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            pipeline_.layout(), setIndex++, 1, &handle, 0,
+                            nullptr);
+  }
+  const auto &input = pipelineDesc.vertexInput;
+  const auto &mesh = mesh_->get();
+  mesh.validate(input, instances_, std::cref(*line_indices_));
+  for (const auto &binding : input.bindings) {
+    executor_.bindVertexBuffer(binding.binding,
+                               mesh.stream(binding.binding)->get());
+  }
+  executor_.drawIndexed(*line_indices_, instances_);
   executor_.endRendering();
 }
 
@@ -166,7 +211,7 @@ auto OverlayPass::validateTargets() const -> VkFormat {
         output.extent().height != first.extent().height ||
         output.color().desc().format != first.color().desc().format ||
         output.color().desc().outputStoreOp() != VK_ATTACHMENT_STORE_OP_STORE) {
-      VKR_EXEC_ERROR(
+      VULKGRAPH_EXEC_ERROR(
           "OverlayPass '{}' requires matching preserved color targets", name());
     }
     if (useDepthStencil && (!output.hasDepthStencil() ||
@@ -174,7 +219,7 @@ auto OverlayPass::validateTargets() const -> VkFormat {
                                 first.depthStencil().desc().format ||
                             output.depthStencil().desc().outputStoreOp() !=
                                 VK_ATTACHMENT_STORE_OP_STORE)) {
-      VKR_EXEC_ERROR(
+      VULKGRAPH_EXEC_ERROR(
           "OverlayPass '{}' requires matching preserved depth/stencil targets",
           name());
     }
@@ -186,30 +231,30 @@ auto OverlayPass::validateTargets() const -> VkFormat {
 void OverlayPass::validate(const OverlayPassDesc &desc) const {
   if (!desc.pipeline.isValid() ||
       desc.pipeline.inputAssembly.topology != VK_PRIMITIVE_TOPOLOGY_LINE_LIST) {
-    VKR_EXEC_ERROR("OverlayPass '{}' requires a valid line pipeline", name());
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires a valid line pipeline", name());
   }
 
   VkShaderStageFlags stages{};
   for (const auto &shader : desc.pipeline.shaders) {
     if (shader.stage != VK_SHADER_STAGE_VERTEX_BIT &&
         shader.stage != VK_SHADER_STAGE_FRAGMENT_BIT) {
-      VKR_EXEC_ERROR("OverlayPass '{}' supports only vertex and fragment "
+      VULKGRAPH_EXEC_ERROR("OverlayPass '{}' supports only vertex and fragment "
                      "shader stages; received stage {}",
                      name(), static_cast<int>(shader.stage));
     }
     if ((stages & shader.stage) != 0) {
-      VKR_EXEC_ERROR("OverlayPass '{}' has duplicate shader stage {}", name(),
+      VULKGRAPH_EXEC_ERROR("OverlayPass '{}' has duplicate shader stage {}", name(),
                      static_cast<int>(shader.stage));
     }
     stages |= shader.stage;
   }
   if (stages != (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)) {
-    VKR_EXEC_ERROR("OverlayPass '{}' requires one vertex and one fragment "
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires one vertex and one fragment "
                    "shader stage",
                    name());
   }
   if (desc.pipeline.inputAssembly.primitiveRestartEnable) {
-    VKR_EXEC_ERROR("OverlayPass '{}' line indices do not use primitive restart",
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' line indices do not use primitive restart",
                    name());
   }
 }
@@ -218,7 +263,7 @@ auto OverlayPass::createIndices(const scene::IndexBuffer &indices) const
     -> std::unique_ptr<scene::IndexBuffer> {
   const auto &triangles = indices.indices();
   if (triangles.size() % 3 != 0) {
-    VKR_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
                    name());
   }
   std::vector<uint16_t> lines{};
@@ -239,11 +284,27 @@ auto OverlayPass::createIndices(const scene::IndexBuffer &indices) const
     }
   }
   if (lines.empty()) {
-    VKR_EXEC_ERROR("OverlayPass '{}' mesh has no drawable edges", name());
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' mesh has no drawable edges", name());
   }
   auto buffer = std::make_unique<scene::IndexBuffer>(device_, command_pool_);
   buffer->update(lines);
   return buffer;
 }
 
-} // namespace vkr::exec
+auto OverlayPass::pipeline() noexcept
+    -> std::optional<std::reference_wrapper<pipe::GraphicsPipeline>> {
+  if (pipeline_.valid()) {
+    return pipeline_;
+  }
+  return std::nullopt;
+}
+
+auto OverlayPass::pipeline() const noexcept
+    -> std::optional<std::reference_wrapper<const pipe::GraphicsPipeline>> {
+  if (pipeline_.valid()) {
+    return pipeline_;
+  }
+  return std::nullopt;
+}
+
+} // namespace vulkgraph::exec

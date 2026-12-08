@@ -1,8 +1,8 @@
-#include "vkr/scene/camera.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/scene/camera.hh"
+#include "vulkgraph/logger.hh"
 #include <cmath>
 
-namespace vkr::scene {
+namespace vulkgraph::scene {
 
 Camera::Camera(const util::Timer &timer, const util::InputTracer &input)
     : timer_(timer), input_(input) {}
@@ -20,7 +20,7 @@ void Camera::destroy() noexcept { created_ = false; }
 
 void Camera::update(const CameraDesc &desc) {
   if (!desc.isValid()) {
-    VKR_SCENE_ERROR("Invalid camera descriptor");
+    VULKGRAPH_SCENE_ERROR("Invalid camera descriptor");
   }
   locked_ = desc.locked;
   movement_speed_ = desc.movementSpeed;
@@ -38,7 +38,7 @@ void Camera::update(const CameraDesc &desc) {
 
 void Camera::restore(const CameraSnapshot &snapshot) {
   if (!snapshot.isValid()) {
-    VKR_SCENE_ERROR("Invalid camera snapshot");
+    VULKGRAPH_SCENE_ERROR("Invalid camera snapshot");
   }
   locked_ = snapshot.locked;
   movement_speed_ = snapshot.movementSpeed;
@@ -72,14 +72,14 @@ auto Camera::snapshot() const noexcept -> CameraSnapshot {
 
 void Camera::aspect(float ratio) {
   if (!std::isfinite(ratio) || ratio <= 0.0f) {
-    VKR_SCENE_ERROR("Camera aspect ratio must be finite and positive");
+    VULKGRAPH_SCENE_ERROR("Camera aspect ratio must be finite and positive");
   }
   aspect_ratio_ = ratio;
 }
 
 void Camera::track() {
   if (!created_) {
-    VKR_SCENE_ERROR("Camera tracked before create");
+    VULKGRAPH_SCENE_ERROR("Camera tracked before create");
   }
   if (locked_) {
     return;
@@ -143,4 +143,4 @@ void Camera::updateVectors() {
   up_ = glm::normalize(glm::cross(right_, front_));
 }
 
-} // namespace vkr::scene
+} // namespace vulkgraph::scene

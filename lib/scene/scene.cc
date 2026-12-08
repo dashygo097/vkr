@@ -1,13 +1,13 @@
-#include "vkr/scene/scene.hh"
+#include "vulkgraph/scene/scene.hh"
 
-namespace vkr::scene {
+namespace vulkgraph::scene {
 
 Scene::Scene(const core::Device &device, const core::CommandPool &commandPool,
              uint32_t framesInFlight)
     : device_(device), command_pool_(commandPool),
       frames_in_flight_(framesInFlight) {
   if (frames_in_flight_ == 0) {
-    VKR_SCENE_ERROR("Scene requires at least one frame slot");
+    VULKGRAPH_SCENE_ERROR("Scene requires at least one frame slot");
   }
 }
 
@@ -17,7 +17,7 @@ auto Scene::uniformBuffer(std::string_view name)
     -> std::vector<res::UniformBuffer> & {
   const auto resource = findUniformBuffer(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Uniform buffer resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Uniform buffer resource not found: {}", name);
   }
   return resource->get();
 }
@@ -26,7 +26,7 @@ auto Scene::uniformBuffer(std::string_view name) const
     -> const std::vector<res::UniformBuffer> & {
   const auto resource = findUniformBuffer(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Uniform buffer resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Uniform buffer resource not found: {}", name);
   }
   return resource->get();
 }
@@ -56,7 +56,7 @@ void Scene::destroyUniformBuffer(std::string_view name) {
 auto Scene::mesh(std::string_view name) -> IMesh & {
   const auto resource = findMesh(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Mesh resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Mesh resource not found: {}", name);
   }
   return resource->get();
 }
@@ -64,7 +64,7 @@ auto Scene::mesh(std::string_view name) -> IMesh & {
 auto Scene::mesh(std::string_view name) const -> const IMesh & {
   const auto resource = findMesh(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Mesh resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Mesh resource not found: {}", name);
   }
   return resource->get();
 }
@@ -124,7 +124,7 @@ auto Scene::loadTexture(std::string name, const std::filesystem::path &path)
 auto Scene::texture(std::string_view name) -> res::Texture2D & {
   const auto resource = findTexture(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Texture resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Texture resource not found: {}", name);
   }
   return resource->get();
 }
@@ -132,7 +132,7 @@ auto Scene::texture(std::string_view name) -> res::Texture2D & {
 auto Scene::texture(std::string_view name) const -> const res::Texture2D & {
   const auto resource = findTexture(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Texture resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Texture resource not found: {}", name);
   }
   return resource->get();
 }
@@ -169,7 +169,7 @@ auto Scene::createCubemap(std::string name,
 auto Scene::cubemap(std::string_view name) -> res::Cubemap & {
   const auto resource = findCubemap(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Cubemap resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Cubemap resource not found: {}", name);
   }
   return resource->get();
 }
@@ -177,7 +177,7 @@ auto Scene::cubemap(std::string_view name) -> res::Cubemap & {
 auto Scene::cubemap(std::string_view name) const -> const res::Cubemap & {
   const auto resource = findCubemap(name);
   if (!resource) {
-    VKR_SCENE_ERROR("Cubemap resource not found: {}", name);
+    VULKGRAPH_SCENE_ERROR("Cubemap resource not found: {}", name);
   }
   return resource->get();
 }
@@ -224,4 +224,4 @@ auto Scene::listMeshNames() const -> std::vector<std::string> {
   return listResourceNames(meshes_);
 }
 
-} // namespace vkr::scene
+} // namespace vulkgraph::scene

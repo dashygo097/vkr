@@ -1,6 +1,6 @@
-#include "vkr/ui/ui.hh"
-#include "vkr/exec/graph.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/ui/ui.hh"
+#include "vulkgraph/exec/graph.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,13 +8,13 @@
 #include <cstdlib>
 #include <imgui.h>
 
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
 #include <imgui_impl_sdl3.h>
 
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
 #include <imgui_impl_glfw.h>
 
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
 #include <imgui_impl_android.h>
 #endif
 
@@ -25,7 +25,7 @@
 #include <vector>
 #include <vulkan/vulkan_format_traits.hpp>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 namespace {
 
 constexpr char fullscreenViewportName[] = "Fullscreen Viewport";
@@ -66,7 +66,7 @@ UI::~UI() { destroy(); }
 
 void UI::update(const UiDesc &desc) {
   if (!desc.isValid()) {
-    VKR_UI_ERROR("Invalid UI descriptor");
+    VULKGRAPH_UI_ERROR("Invalid UI descriptor");
   }
   layout_mode_ = desc.layoutMode;
   theme_.update(desc.theme);
@@ -81,7 +81,7 @@ void UI::update(const UiDesc &desc) {
 
 void UI::restore(const UiSnapshot &snapshot) {
   if (!snapshot.isValid()) {
-    VKR_UI_ERROR("Invalid UI snapshot");
+    VULKGRAPH_UI_ERROR("Invalid UI snapshot");
   }
   layout_mode_ = snapshot.layoutMode;
   theme_.restore(snapshot.theme);
@@ -98,12 +98,12 @@ auto UI::snapshot() const noexcept -> UiSnapshot {
 
 void UI::create() {
   if (!snapshot().isValid()) {
-    VKR_UI_ERROR("Invalid UI state");
+    VULKGRAPH_UI_ERROR("Invalid UI state");
   }
   destroy();
 
   try {
-    VKR_UI_DEBUG("Initializing ImGui UI...");
+    VULKGRAPH_UI_DEBUG("Initializing ImGui UI...");
     IMGUI_CHECKVERSION();
 
     context_.reset(ImGui::CreateContext());
@@ -115,7 +115,7 @@ void UI::create() {
     updateTheme();
     auto *font = io.Fonts->AddFontDefaultVector();
     if (!font) {
-      VKR_UI_ERROR("Failed to load the default font");
+      VULKGRAPH_UI_ERROR("Failed to load the default font");
     }
     io.FontDefault = font;
 
@@ -151,7 +151,7 @@ void UI::create() {
                         *inspector_panel_};
 
     created_ = true;
-    VKR_UI_DEBUG("ImGui UI initialized successfully.");
+    VULKGRAPH_UI_DEBUG("ImGui UI initialized successfully.");
   } catch (...) {
     destroy();
     throw;
@@ -160,7 +160,7 @@ void UI::create() {
 
 void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
   if (!created_ || colorFormat == VK_FORMAT_UNDEFINED || framesInFlight == 0) {
-    VKR_UI_ERROR(
+    VULKGRAPH_UI_ERROR(
         "UI renderer requires an initialized session, a color format, and at "
         "least one frame slot");
   }
@@ -171,9 +171,9 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
   shutdownRenderer();
   ImGui::SetCurrentContext(context_.get());
   try {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
     if (!ImGui_ImplSDL3_InitForVulkan(&window_.nativeWindow())) {
-      VKR_UI_ERROR("Failed to initialize the ImGui SDL3 backend");
+      VULKGRAPH_UI_ERROR("Failed to initialize the ImGui SDL3 backend");
     }
     platform_initialized_ = true;
     platform_events_ = core::Window::observeEvents(
@@ -184,16 +184,16 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
           ImGui::SetCurrentContext(previousContext);
         });
     if (!platform_events_) {
-      VKR_UI_ERROR("Failed to subscribe to SDL window events");
+      VULKGRAPH_UI_ERROR("Failed to subscribe to SDL window events");
     }
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     if (!ImGui_ImplGlfw_InitForVulkan(&window_.nativeWindow(), true)) {
-      VKR_UI_ERROR("Failed to initialize the ImGui GLFW backend");
+      VULKGRAPH_UI_ERROR("Failed to initialize the ImGui GLFW backend");
     }
     platform_initialized_ = true;
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
     if (!ImGui_ImplAndroid_Init(&window_.nativeWindow())) {
-      VKR_UI_ERROR("Failed to initialize the ImGui Android backend");
+      VULKGRAPH_UI_ERROR("Failed to initialize the ImGui Android backend");
     }
     platform_initialized_ = true;
 #endif
@@ -228,7 +228,7 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
     initInfo.PipelineInfoMain = pipelineInfo;
 
     if (!ImGui_ImplVulkan_Init(&initInfo)) {
-      VKR_UI_ERROR("Failed to initialize the ImGui Vulkan backend");
+      VULKGRAPH_UI_ERROR("Failed to initialize the ImGui Vulkan backend");
     }
     color_format_ = colorFormat;
     frames_in_flight_ = framesInFlight;
@@ -258,12 +258,12 @@ void UI::shutdownRenderer() noexcept {
   }
   frame_started_ = false;
   if (platform_initialized_) {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
     platform_events_.reset();
     ImGui_ImplSDL3_Shutdown();
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     ImGui_ImplGlfw_Shutdown();
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
     ImGui_ImplAndroid_Shutdown();
 #endif
     platform_initialized_ = false;
@@ -328,7 +328,7 @@ void UI::destroy() noexcept {
 
 void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer) {
   if (frameIndex >= frames_in_flight_) {
-    VKR_UI_ERROR("UI prepared with invalid state or frame index {}",
+    VULKGRAPH_UI_ERROR("UI prepared with invalid state or frame index {}",
                  frameIndex);
   }
   ImGui::SetCurrentContext(context_.get());
@@ -339,7 +339,7 @@ void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer) {
 
 void UI::beginFrame() {
   if (color_format_ == VK_FORMAT_UNDEFINED) {
-    VKR_UI_ERROR("UI frame started without a presentation target");
+    VULKGRAPH_UI_ERROR("UI frame started without a presentation target");
   }
   ImGui::SetCurrentContext(context_.get());
   if (frame_started_) {
@@ -347,11 +347,11 @@ void UI::beginFrame() {
   }
 
   ImGui_ImplVulkan_NewFrame();
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
   ImGui_ImplSDL3_NewFrame();
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
   ImGui_ImplGlfw_NewFrame();
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
   ImGui_ImplAndroid_NewFrame();
 #endif
   updateTheme();
@@ -587,7 +587,7 @@ void UI::renderMainMenu() {
     return;
   }
 
-  ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "vkr");
+  ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "vulkgraph");
   ImGui::SameLine(0.0f, ImGui::GetFontSize());
 
   if (ImGui::BeginMenu("File")) {
@@ -740,16 +740,16 @@ void UI::renderWorkspacePanels(VkDescriptorSet viewportTexture) {
 }
 
 void UI::updateTheme() {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
   auto *window = &window_.nativeWindow();
   const float displayScale = SDL_GetWindowDisplayScale(window);
   const float pixelDensity = SDL_GetWindowPixelDensity(window);
   const float reportedScale =
       pixelDensity > 0.0f ? displayScale / pixelDensity : 1.0f;
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
   const float reportedScale =
       ImGui_ImplGlfw_GetContentScaleForWindow(&window_.nativeWindow());
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
   constexpr float reportedScale = 1.0f;
 #endif
   const float dpiScale = std::isfinite(reportedScale) && reportedScale > 0.0f
@@ -845,4 +845,4 @@ void UI::renderThemeControls() {
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

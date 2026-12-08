@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 inline auto beginPropertyTable(const std::string &id) -> bool {
   const float width = ImGui::GetContentRegionAvail().x;
@@ -56,4 +56,4 @@ inline void propertyRow(std::string_view label, std::string_view value) {
   ImGui::PopID();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

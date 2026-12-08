@@ -1,6 +1,6 @@
 #include "texture_preview.hh"
 #include "panel_text.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -11,7 +11,7 @@
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_format_traits.hpp>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 namespace {
 
 constexpr auto VertexShader = R"glsl(
@@ -156,40 +156,29 @@ TexturePreview::TexturePreview(const core::Device &device, VkFormat colorFormat,
                                const scene::Scene &scene,
                                const Selection &selection)
     : device_(device), color_format_(colorFormat), scene_(scene),
-      selection_(selection),
-      image_layout_(device), parameter_layout_(device),
-      descriptor_pool_(device), nearest_sampler_(device),
+      selection_(selection), descriptor_pool_(device), nearest_sampler_(device),
       linear_sampler_(device), pipeline_(device) {
   static_assert(sizeof(Parameters) == 32);
   static_assert(offsetof(Parameters, exposure) == 16);
-  pipe::DescriptorSetLayoutDesc imageLayoutDesc{};
+  pipe::DescriptorSetDesc imageLayoutDesc{};
   imageLayoutDesc.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
-  image_layout_.update(imageLayoutDesc);
-  pipe::DescriptorSetLayoutDesc parameterLayoutDesc{};
+  pipe::DescriptorSetDesc parameterLayoutDesc{};
   parameterLayoutDesc.uniform(0, VK_SHADER_STAGE_FRAGMENT_BIT);
-  parameter_layout_.update(parameterLayoutDesc);
-  descriptor_pool_.update({
-      .poolSizes = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                     framesInFlight * 2U},
-                    {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, framesInFlight * 2U}},
-      .maxSets = framesInFlight * 4U,
-  });
-  image_sets_.reserve(framesInFlight * 2U);
-  parameter_sets_.reserve(framesInFlight * 2U);
+  descriptor_pool_.update(pipe::DescriptorPoolDesc::sets(
+      {imageLayoutDesc, parameterLayoutDesc}, framesInFlight * 2U));
+  image_sets_ = descriptor_pool_.allocate(imageLayoutDesc, framesInFlight * 2U);
+  parameter_sets_ =
+      descriptor_pool_.allocate(parameterLayoutDesc, framesInFlight * 2U);
   nearest_sampler_.update(res::SamplerDesc::nearestClampToEdge());
   linear_sampler_.update(res::SamplerDesc::linearClampToEdge());
   draws_.reserve(framesInFlight * 2U);
   for (uint32_t frame = 0; frame < framesInFlight; ++frame) {
     frames_.push_back(std::make_unique<Frame>(device));
     for (uint32_t slot = 0; slot < 2; ++slot) {
-      image_sets_.emplace_back(device_, descriptor_pool_, image_layout_);
-      image_sets_.back().create();
-      parameter_sets_.emplace_back(device_, descriptor_pool_,
-                                   parameter_layout_);
-      auto &parameters = parameter_sets_.back();
+      const auto index = frame * 2U + slot;
+      auto &parameters = parameter_sets_[index];
       parameters.uniform(0, frames_.back()->parameters[slot]);
-      parameters.create();
-      draws_.push_back({pipeline_, image_sets_.back(), parameters});
+      draws_.push_back({pipeline_, image_sets_[index], parameters});
     }
   }
 }
@@ -333,8 +322,8 @@ void TexturePreview::createPipeline() {
               VertexShader, "inspector_preview.vert"))
           .fragmentShader(res::ShaderModuleDesc::fragmentGlslSource(
               FragmentShader, "inspector_preview.frag"))
-          .descriptorSetLayout(image_layout_.layout())
-          .descriptorSetLayout(parameter_layout_.layout())
+          .descriptorSetLayout(image_sets_.front().layout())
+          .descriptorSetLayout(parameter_sets_.front().layout())
           // Keep set 0 and push constants compatible with ImGui.
           .pushConstant(VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(float) * 4)
           .alphaBlend();
@@ -342,7 +331,7 @@ void TexturePreview::createPipeline() {
       VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
   desc.rendering(color_format_);
   if (!pipeline_.update(desc)) {
-    VKR_UI_ERROR("Failed to create Inspector preview pipeline");
+    VULKGRAPH_UI_ERROR("Failed to create Inspector preview pipeline");
   }
 }
 
@@ -598,7 +587,7 @@ void TexturePreview::draw(const Image &value, ImVec2 available,
   write.descriptorCount = 1;
   write.pImageInfo = &imageInfo;
   vkUpdateDescriptorSets(device_.device(), 1, &write, 0, nullptr);
-  parameter_sets_.at(index).update();
+  parameter_sets_.at(index).flush();
   Parameters parameters{};
   parameters.channel = channel_;
   parameters.exposure = exposure_;
@@ -742,4 +731,4 @@ void TexturePreview::render() {
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

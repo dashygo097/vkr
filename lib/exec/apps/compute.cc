@@ -1,7 +1,7 @@
-#include "vkr/exec/apps/compute.hh"
+#include "vulkgraph/exec/apps/compute.hh"
 #include <vector>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 void ComputeApplication::run() {
   initVulkan();
@@ -20,7 +20,7 @@ void ComputeApplication::run() {
 
 void ComputeApplication::benchmark(uint32_t warmupRuns, uint32_t measuredRuns) {
   if (measuredRuns == 0) {
-    VKR_EXEC_ERROR("Compute benchmark requires at least one measured run");
+    VULKGRAPH_EXEC_ERROR("Compute benchmark requires at least one measured run");
   }
 
   initVulkan();
@@ -48,7 +48,7 @@ void ComputeApplication::benchmark(uint32_t warmupRuns, uint32_t measuredRuns) {
 
 void ComputeApplication::initVulkan() {
   if (instance_) {
-    VKR_EXEC_ERROR("ComputeApplication has already been initialized");
+    VULKGRAPH_EXEC_ERROR("ComputeApplication has already been initialized");
   }
 
   configure();
@@ -56,7 +56,7 @@ void ComputeApplication::initVulkan() {
   ctx.commandPool.queueRole = core::CommandQueueRole::Compute;
 
   if (!ctx.isValid()) {
-    VKR_EXEC_ERROR("invalid compute app config");
+    VULKGRAPH_EXEC_ERROR("invalid compute app config");
   }
 
   asset_system_ = std::make_unique<util::AssetSystem>();
@@ -68,7 +68,7 @@ void ComputeApplication::initVulkan() {
   device_ = std::make_unique<core::Device>(*instance_);
   device_->update(ctx.device);
   if (!device_->supportsCompute()) {
-    VKR_EXEC_ERROR("compute application requires compute queue support");
+    VULKGRAPH_EXEC_ERROR("compute application requires compute queue support");
   }
 
   command_pool_ = std::make_unique<core::CommandPool>(*device_);
@@ -135,4 +135,4 @@ auto ComputeApplication::execute(bool capture) -> ProfileReport {
   return report;
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

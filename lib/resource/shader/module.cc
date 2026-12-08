@@ -1,10 +1,10 @@
-#include "vkr/resource/shader/module.hh"
-#include "vkr/logger.hh"
-#include "vkr/util/io.hh"
+#include "vulkgraph/resource/shader/module.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/util/io.hh"
 #include <exception>
 #include <utility>
 
-namespace vkr::res {
+namespace vulkgraph::res {
 
 ShaderModule::ShaderModule(const core::Device &device) : device_(device) {}
 
@@ -12,14 +12,14 @@ ShaderModule::~ShaderModule() { destroy(); }
 
 void ShaderModule::create() {
   if (!desc_.isValid()) {
-    VKR_RES_ERROR("Invalid shader module descriptor");
+    VULKGRAPH_RES_ERROR("Invalid shader module descriptor");
     return;
   }
 
   auto code = loadSpirv();
 
   if (code.empty()) {
-    VKR_RES_ERROR("Shader module SPIR-V is empty");
+    VULKGRAPH_RES_ERROR("Shader module SPIR-V is empty");
     return;
   }
 
@@ -30,12 +30,12 @@ void ShaderModule::create() {
 
   if (vkCreateShaderModule(device_.device(), &info, nullptr, &vk_module_) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to create shader module");
+    VULKGRAPH_RES_ERROR("Failed to create shader module");
     vk_module_ = VK_NULL_HANDLE;
     return;
   }
 
-  VKR_RES_DEBUG("Shader module created");
+  VULKGRAPH_RES_DEBUG("Shader module created");
 }
 
 void ShaderModule::destroy() {
@@ -60,7 +60,7 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
     try {
       return util::fread_uint32(desc_.spirvPath);
     } catch (const std::exception &e) {
-      VKR_RES_ERROR("Failed to read SPIR-V file '{}': {}", desc_.spirvPath,
+      VULKGRAPH_RES_ERROR("Failed to read SPIR-V file '{}': {}", desc_.spirvPath,
                     e.what());
       return {};
     }
@@ -69,7 +69,7 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
     auto result = util::ShaderCompiler::compileGlsl(desc_.glslCompile);
 
     if (!result) {
-      VKR_RES_ERROR("Shader compilation failed '{}': {}",
+      VULKGRAPH_RES_ERROR("Shader compilation failed '{}': {}",
                     desc_.glslCompile.label, result.error);
       return {};
     }
@@ -81,7 +81,7 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
     auto result = util::ShaderCompiler::compileSlang(desc_.slangCompile);
 
     if (!result) {
-      VKR_RES_ERROR("Slang compilation failed '{}': {}",
+      VULKGRAPH_RES_ERROR("Slang compilation failed '{}': {}",
                     desc_.slangCompile.label, result.error);
       return {};
     }
@@ -93,4 +93,4 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
   return {};
 }
 
-} // namespace vkr::res
+} // namespace vulkgraph::res

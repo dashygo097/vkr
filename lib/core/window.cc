@@ -1,22 +1,22 @@
-#include "vkr/core/window.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/window.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 
-#if defined(VKR_WINDOW_BACKEND_SDL3)
+#if defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
 #include "window_sdl3.inc"
 
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
 #include "window_glfw.inc"
 
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
 #include "window_android.inc"
 
 #endif
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 Window::~Window() {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
   if (window_) {
     windows_.erase(&window_->get());
   }
@@ -28,10 +28,10 @@ Window::~Window() {
 
 void Window::update(const WindowDesc &desc) {
   if (window_) {
-    VKR_CORE_ERROR("Window is already initialized");
+    VULKGRAPH_CORE_ERROR("Window is already initialized");
   }
   if (!desc.isValid()) {
-    VKR_CORE_ERROR("Invalid window descriptor");
+    VULKGRAPH_CORE_ERROR("Invalid window descriptor");
   }
 
   const bool owned = !desc.nativeWindow;
@@ -42,13 +42,13 @@ void Window::update(const WindowDesc &desc) {
   try {
     readSize(window, width, height);
 
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
     if (!windows_.emplace(&window, this).second) {
-      VKR_CORE_ERROR("SDL window is already bound");
+      VULKGRAPH_CORE_ERROR("SDL window is already bound");
     }
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     if (!owned) {
-      glfw_initialized_by_vkr = false;
+      glfw_initialized_by_vulkgraph = false;
     }
 #endif
   } catch (...) {
@@ -66,7 +66,7 @@ void Window::update(const WindowDesc &desc) {
 
 void Window::restore(const WindowSnapshot &size) {
   if (!window_ || !size.isValid()) {
-    VKR_CORE_ERROR("Window restore requires a bound window and a valid size");
+    VULKGRAPH_CORE_ERROR("Window restore requires a bound window and a valid size");
   }
   if (!owns_window_) {
     return;
@@ -80,7 +80,7 @@ void Window::restore(const WindowSnapshot &size) {
 
 auto Window::nativeWindow() const -> NativeWindow & {
   if (!window_) {
-    VKR_CORE_ERROR("Window is not initialized");
+    VULKGRAPH_CORE_ERROR("Window is not initialized");
   }
   return window_->get();
 }
@@ -105,4 +105,4 @@ void Window::waitUntilDrawable() {
   }
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

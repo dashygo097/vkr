@@ -17,11 +17,11 @@ build_target = $(if $(TARGET),--target "$(TARGET)")
 all: build
 
 configure:
-	@echo "==> Configuring VKR in $(BUILD_DIR)"
+	@echo "==> Configuring VulkGraph in $(BUILD_DIR)"
 	@$(CMAKE) -S "$(PROJECT_DIR)" -B "$(BUILD_DIR)" $(CMAKE_ARGS)
 
 build: configure
-	@echo "==> Building $(if $(TARGET),$(TARGET),VKR)"
+	@echo "==> Building $(if $(TARGET),$(TARGET),VulkGraph)"
 	@$(CMAKE) --build "$(BUILD_DIR)" $(build_config) $(build_target) \
 		--parallel $(BUILD_ARGS)
 
@@ -41,7 +41,7 @@ run:
 	fi
 
 install:
-	@echo "==> Installing VKR package into $(INSTALL_DIR)"
+	@echo "==> Installing VulkGraph package into $(INSTALL_DIR)"
 	@$(CMAKE) --install "$(BUILD_DIR)" $(build_config) --prefix "$(INSTALL_DIR)" $(INSTALL_ARGS)
 
 clean:
@@ -55,7 +55,7 @@ clean:
 help:
 	@printf '%s\n' \
 	  'Targets' \
-	  '  make / make build         Configure and build VKR' \
+	  '  make / make build         Configure and build VulkGraph' \
 	  '  make configure            Generate or update the CMake build' \
 	  '  make targets              List build targets with Ninja or Make' \
 	  '  make build TARGET=skybox  Build one CMake target' \

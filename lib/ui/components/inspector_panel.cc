@@ -1,8 +1,8 @@
-#include "vkr/ui/components/inspector_panel.hh"
+#include "vulkgraph/ui/components/inspector_panel.hh"
 #include "property_table.hh"
 #include "texture_preview.hh"
-#include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
+#include "vulkgraph/pipeline/graphics_pipeline.hh"
+#include "vulkgraph/pipeline/targets/offscreen.hh"
 #include <algorithm>
 #include <array>
 #include <imgui.h>
@@ -11,7 +11,7 @@
 #include <utility>
 #include <vulkan/vulkan.hpp>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 InspectorPanel::InspectorPanel(const core::Device &device,
                                const scene::Scene &scene,
@@ -267,7 +267,7 @@ void InspectorPanel::renderSelectedPass() {
   const auto &entry = *inspected_pass_;
   const auto &pass = entry.pass.get();
   const auto pipeline =
-      entry.pipeline ? entry.pipeline->get().editablePipeline() : std::nullopt;
+      entry.pipeline ? entry.pipeline->get().pipeline() : std::nullopt;
 
   if (beginPropertyTable("##pass_summary")) {
     if (pipeline) {
@@ -343,11 +343,11 @@ void InspectorPanel::renderSelectedPass() {
       }
     }
     if (beginPropertyTable("##pass_resource_access")) {
-      propertyRow("Declared reads", std::to_string(pass.resourceReadCount()));
-      propertyRow("Declared writes", std::to_string(pass.resourceWriteCount()));
+      propertyRow("Declared reads", std::to_string(pass.readCount()));
+      propertyRow("Declared writes", std::to_string(pass.writeCount()));
       ImGui::EndTable();
     }
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

@@ -7,10 +7,10 @@
 #include <numeric>
 #include <stdexcept>
 #include <vector>
-#include <vkr.hh>
+#include <vulkgraph.hh>
 
-using namespace vkr::exec;
-using namespace vkr::res;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
 
 namespace {
 
@@ -111,7 +111,7 @@ private:
         .storage(0, 2)
         .uniform(1, 0)
         .shader("vector_ops",
-#ifdef VKR_HAS_SLANG
+#ifdef VULKGRAPH_HAS_SLANG
                 ShaderModuleDesc::computeSlangFile(
                     resolve("shaders/vector_ops.slang")))
 #else
@@ -121,10 +121,9 @@ private:
         .dispatch1D(LocalSize, ElementCount);
 
     auto &pass = graph().compute("vector_ops", passDesc);
-    pass.storage(0, 0, *input_a_)
-        .storage(0, 1, *input_b_)
-        .storage(0, 2, *output_c_)
-        .uniform(1, 0, *params_);
+    auto &sets = pass.descriptorSets(0);
+    sets[0].storage(0, *input_a_).storage(1, *input_b_).storage(2, *output_c_);
+    sets[1].uniform(0, *params_);
     pass.read(*input_a_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
               VK_ACCESS_SHADER_READ_BIT)
         .read(*input_b_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
@@ -207,4 +206,4 @@ private:
   }
 };
 
-VKR_COMP_APP_BENCHMARK(VectorOpsApp, WarmupRuns, MeasuredRuns)
+VULKGRAPH_COMP_APP_BENCHMARK(VectorOpsApp, WarmupRuns, MeasuredRuns)

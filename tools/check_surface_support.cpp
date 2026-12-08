@@ -1,14 +1,14 @@
 #include "vk_tool_common.hh"
 
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
 #include <GLFW/glfw3.h>
 
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_vulkan.h>
 
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
 #include <vulkan/vulkan_android.h>
 #endif
 
@@ -76,16 +76,16 @@ auto extentString(VkExtent2D extent) -> std::string {
 struct SurfaceProbe {
   VkInstance instance{VK_NULL_HANDLE};
   VkSurfaceKHR surface{VK_NULL_HANDLE};
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
   GLFWwindow *window{nullptr};
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
   SDL_Window *window{nullptr};
 #endif
   bool videoInitialized{false};
 
   ~SurfaceProbe() {
     if (surface != VK_NULL_HANDLE) {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
       SDL_Vulkan_DestroySurface(instance, surface, nullptr);
 #else
       vkDestroySurfaceKHR(instance, surface, nullptr);
@@ -94,14 +94,14 @@ struct SurfaceProbe {
     if (instance != VK_NULL_HANDLE) {
       vkDestroyInstance(instance, nullptr);
     }
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
     if (window) {
       glfwDestroyWindow(window);
     }
     if (videoInitialized) {
       glfwTerminate();
     }
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
     if (window) {
       SDL_DestroyWindow(window);
     }
@@ -112,13 +112,13 @@ struct SurfaceProbe {
   }
 
   void open(
-#ifdef VKR_WINDOW_BACKEND_ANDROID
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
       ANativeWindow &nativeWindow
 #endif
   ) {
     const char *const *extensions = nullptr;
     uint32_t extensionCount = 0;
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
     videoInitialized = glfwInit() == GLFW_TRUE;
     if (!videoInitialized) {
       throw std::runtime_error("failed to initialize GLFW");
@@ -131,7 +131,7 @@ struct SurfaceProbe {
       throw std::runtime_error("failed to create a GLFW window");
     }
     extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
 #ifdef SDL_MAIN_HANDLED
     SDL_SetMainReady();
 #endif
@@ -147,7 +147,7 @@ struct SurfaceProbe {
           std::string("failed to create an SDL3 window: ") + SDL_GetError());
     }
     extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
     constexpr const char *androidExtensions[] = {
         VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     extensions = androidExtensions;
@@ -161,18 +161,18 @@ struct SurfaceProbe {
         "check_surface_support",
         std::vector<const char *>(extensions, extensions + extensionCount));
 
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
     if (glfwCreateWindowSurface(instance, window, nullptr, &surface) !=
         VK_SUCCESS) {
       throw std::runtime_error("failed to create a GLFW Vulkan surface");
     }
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
     if (!SDL_Vulkan_CreateSurface(window, instance, nullptr, &surface)) {
       throw std::runtime_error(
           std::string("failed to create an SDL3 Vulkan surface: ") +
           SDL_GetError());
     }
-#elif defined(VKR_WINDOW_BACKEND_ANDROID)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_ANDROID)
     const auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
         vkGetInstanceProcAddr(instance, "vkCreateAndroidSurfaceKHR"));
     VkAndroidSurfaceCreateInfoKHR info{};
@@ -187,14 +187,14 @@ struct SurfaceProbe {
 
 } // namespace
 
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-extern "C" auto vkr_check_surface_support(ANativeWindow *window) -> int {
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
+extern "C" auto vulkgraph_check_surface_support(ANativeWindow *window) -> int {
 #else
 auto main(int, char **) -> int {
 #endif
   try {
     SurfaceProbe probe;
-#ifdef VKR_WINDOW_BACKEND_ANDROID
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
     if (!window) {
       throw std::invalid_argument("the surface probe requires a native window");
     }

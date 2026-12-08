@@ -1,8 +1,8 @@
-#include "vkr/core/sync/semaphore.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/sync/semaphore.hh"
+#include "vulkgraph/logger.hh"
 #include <utility>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 Semaphore::Semaphore(const Device &device) : device_(device) {
   VkSemaphoreCreateInfo createInfo{};
@@ -10,7 +10,7 @@ Semaphore::Semaphore(const Device &device) : device_(device) {
 
   if (vkCreateSemaphore(device_.device(), &createInfo, nullptr,
                         &vk_semaphore_) != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to create semaphore");
+    VULKGRAPH_CORE_ERROR("Failed to create semaphore");
   }
 }
 
@@ -27,4 +27,4 @@ void Semaphore::destroy() noexcept {
   }
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

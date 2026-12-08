@@ -1,4 +1,4 @@
-#include "vkr/util/runtime_path.hh"
+#include "vulkgraph/util/runtime_path.hh"
 
 #include <string>
 #include <system_error>
@@ -36,7 +36,7 @@ auto normalizedPath(const std::filesystem::path &path)
 
 } // namespace
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 auto executablePath() -> std::filesystem::path {
 #if defined(__APPLE__)
@@ -93,4 +93,4 @@ auto executableDir() -> std::filesystem::path {
   return normalizedPath(std::filesystem::current_path());
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

@@ -1,6 +1,6 @@
-#include "vkr/ui/components/ui_component.hh"
+#include "vulkgraph/ui/components/ui_component.hh"
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 UiComponent::UiComponent(std::string name, bool defaultOpen)
     : name_(std::move(name)), open_(defaultOpen), default_open_(defaultOpen) {}
@@ -17,4 +17,4 @@ void UiComponent::renderWindow() {
   ImGui::End();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

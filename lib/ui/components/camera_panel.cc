@@ -1,10 +1,10 @@
-#include "vkr/ui/components/camera_panel.hh"
+#include "vulkgraph/ui/components/camera_panel.hh"
 #include "property_table.hh"
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
 #include <spdlog/fmt/fmt.h>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 CameraPanel::CameraPanel(scene::Camera &camera, const VkViewport &viewport,
                          const bool &viewportFocused,
@@ -122,4 +122,4 @@ void CameraPanel::render() {
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

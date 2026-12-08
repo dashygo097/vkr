@@ -1,5 +1,5 @@
-#include "vkr/ui/components/exec_graph_panel.hh"
-#include "vkr/exec/capability.hh"
+#include "vulkgraph/ui/components/exec_graph_panel.hh"
+#include "vulkgraph/exec/capability.hh"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 namespace {
 
 constexpr ImVec2 nodeSize{16.0f, 5.4f};
@@ -606,4 +606,4 @@ void ExecGraphPanel::drawGraph(ImVec2 origin, ImVec2 canvasEnd, float scale,
   ImGui::PopClipRect();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

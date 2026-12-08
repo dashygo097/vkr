@@ -3,12 +3,12 @@
 #include <glm/glm.hpp>
 #include <string>
 #include <utility>
-#include <vkr.hh>
 #include <vulkan/vulkan.h>
+#include <vulkgraph.hh>
 
-using namespace vkr::exec;
-using namespace vkr::res;
-using namespace vkr::scene;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
+using namespace vulkgraph::scene;
 
 namespace {
 
@@ -75,9 +75,14 @@ private:
         .noCull();
 
     auto &skyboxPass = graph().raster("skybox", std::move(skyboxDesc));
-    skyboxPass.mesh(scene().mesh("skybox"))
-        .uniform(0, 0, scene().uniformBuffer("skybox"))
-        .texture(1, 0, scene().cubemap("skybox"));
+    skyboxPass.mesh(scene().mesh("skybox"));
+
+    const auto &skyboxUniforms = scene().uniformBuffer("skybox");
+    for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
+      auto &sets = skyboxPass.descriptorSets(frame);
+      sets[0].uniform(0, skyboxUniforms[frame]);
+      sets[1].texture(0, scene().cubemap("skybox"));
+    }
 
     auto cornellDesc = RasterPassDesc::offscreen(
         "cornellbox", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM,
@@ -93,7 +98,12 @@ private:
         .noCull();
 
     auto &cornellPass = graph().raster("cornellbox", std::move(cornellDesc));
-    cornellPass.uniform(0, 0, scene().uniformBuffer("cornellbox"));
+
+    const auto &cornellUniforms = scene().uniformBuffer("cornellbox");
+    for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
+      cornellPass.descriptorSets(frame).front().uniform(0,
+                                                        cornellUniforms[frame]);
+    }
     for (const char *part : CornellBoxParts) {
       cornellPass.mesh(scene().mesh(std::string{"cornellbox."} + part));
     }
@@ -101,6 +111,7 @@ private:
     auto compositeDesc = FullscreenPassDesc::postProcess(
         "skybox-cornell-composite", swapchain().extent2D(),
         VK_FORMAT_R8G8B8A8_UNORM);
+    compositeDesc.texture(0, 0).texture(0, 1);
     compositeDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/composite/composite.vert")))
@@ -109,15 +120,16 @@ private:
 
     auto &compositePass =
         graph().fullscreen("composite", std::move(compositeDesc));
-    compositePass.sample(skyboxPass, 0, 0);
-    compositePass.sample(cornellPass, 0, 1);
+    graph()
+        .sample(compositePass, skyboxPass, 0, 0)
+        .sample(compositePass, cornellPass, 0, 1);
     present(compositePass);
   }
 
   void onDraw() override {
     const uint32_t frameIndex = executor().frameSlot();
     const auto &viewport = ui().viewport();
-    camera().aspect(ui().layoutMode() == vkr::ui::LayoutMode::Standard &&
+    camera().aspect(ui().layoutMode() == vulkgraph::ui::LayoutMode::Standard &&
                             viewport.height > 0.0f
                         ? viewport.width / viewport.height
                         : window().ratio());
@@ -155,4 +167,4 @@ private:
   }
 };
 
-VKR_APP_RUN(SkyboxApp)
+VULKGRAPH_APP_RUN(SkyboxApp)

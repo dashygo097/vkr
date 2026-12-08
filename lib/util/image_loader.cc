@@ -1,11 +1,11 @@
 #define STB_IMAGE_IMPLEMENTATION
-#include "vkr/util/image_loader.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/util/image_loader.hh"
+#include "vulkgraph/logger.hh"
 #include <limits>
 #include <memory>
 #include <stb_image.h>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
   int width{}, height{}, channels{};
@@ -15,7 +15,7 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
                 forceRgba ? STBI_rgb_alpha : 0),
       &stbi_image_free};
   if (!pixels || width <= 0 || height <= 0 || channels <= 0) {
-    VKR_UTIL_ERROR("Failed to decode image '{}': {}", path.string(),
+    VULKGRAPH_UTIL_ERROR("Failed to decode image '{}': {}", path.string(),
                    stbi_failure_reason() ? stbi_failure_reason()
                                          : "invalid dimensions");
   }
@@ -29,7 +29,7 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
       uint64_t{result.width} * result.height * result.channels;
 
   if (size > std::numeric_limits<size_t>::max()) {
-    VKR_UTIL_ERROR("Image '{}' exceeds addressable memory", path.string());
+    VULKGRAPH_UTIL_ERROR("Image '{}' exceeds addressable memory", path.string());
   }
 
   result.pixels.assign(pixels.get(), pixels.get() + static_cast<size_t>(size));
@@ -37,4 +37,4 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
   return result;
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

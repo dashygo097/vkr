@@ -1,7 +1,7 @@
-#include "vkr/resource/image.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/resource/image.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::res {
+namespace vulkgraph::res {
 
 Image::Image(const core::Device &device) : device_(device) {}
 
@@ -15,7 +15,7 @@ void Image::update(const ImageDesc &desc) {
 
 void Image::create() {
   if (!desc_.isValid()) {
-    VKR_RES_ERROR("ImageDesc is invalid");
+    VULKGRAPH_RES_ERROR("ImageDesc is invalid");
   }
 
   VkImageCreateInfo imageInfo{};
@@ -36,7 +36,7 @@ void Image::create() {
 
   if (vkCreateImage(device_.device(), &imageInfo, nullptr, &vk_image_) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to create image");
+    VULKGRAPH_RES_ERROR("Failed to create image");
   }
 
   VkMemoryRequirements memRequirements{};
@@ -52,13 +52,13 @@ void Image::create() {
       VK_SUCCESS) {
     vkDestroyImage(device_.device(), vk_image_, nullptr);
     vk_image_ = VK_NULL_HANDLE;
-    VKR_RES_ERROR("Failed to allocate image memory");
+    VULKGRAPH_RES_ERROR("Failed to allocate image memory");
   }
 
   if (vkBindImageMemory(device_.device(), vk_image_, vk_memory_, 0) !=
       VK_SUCCESS) {
     destroy();
-    VKR_RES_ERROR("Failed to bind image memory");
+    VULKGRAPH_RES_ERROR("Failed to bind image memory");
   }
 
   layout_ = desc_.layout;
@@ -78,4 +78,4 @@ void Image::destroy() {
   layout_ = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
-} // namespace vkr::res
+} // namespace vulkgraph::res

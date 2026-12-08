@@ -1,24 +1,23 @@
-#include "vkr/exec/executor.hh"
-#include "vkr/logger.hh"
-#include "vkr/pipeline/compute_pipeline.hh"
-#include "vkr/pipeline/descriptors/set.hh"
-#include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
-#include "vkr/pipeline/targets/swapchain.hh"
-#include "vkr/resource/buffer.hh"
-#include "vkr/scene/geometry/index_buffer.hh"
-#include "vkr/scene/geometry/vertex_buffer.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/pipeline/compute_pipeline.hh"
+#include "vulkgraph/pipeline/graphics_pipeline.hh"
+#include "vulkgraph/pipeline/targets/offscreen.hh"
+#include "vulkgraph/pipeline/targets/swapchain.hh"
+#include "vulkgraph/resource/buffer.hh"
+#include "vulkgraph/scene/geometry/index_buffer.hh"
+#include "vulkgraph/scene/geometry/vertex_buffer.hh"
 #include <algorithm>
 #include <limits>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 Executor::Executor(const core::Device &device,
                    const core::CommandPool &commandPool,
                    uint32_t framesInFlight)
     : device_(device), command_pool_(commandPool) {
   if (framesInFlight == 0 || command_pool_.queue() == VK_NULL_HANDLE) {
-    VKR_EXEC_ERROR("Executor requires a command pool and at least one frame");
+    VULKGRAPH_EXEC_ERROR("Executor requires a command pool and at least one frame");
   }
 
   command_buffers_ = commandPool.allocate(framesInFlight);
@@ -36,18 +35,18 @@ void Executor::waitForPendingSubmissions() noexcept {
 
 void Executor::waitForFrame() {
   if (recording_) {
-    VKR_EXEC_ERROR("Cannot reuse an executor frame while recording");
+    VULKGRAPH_EXEC_ERROR("Cannot reuse an executor frame while recording");
   }
   const auto result = command_buffers_[frame_slot_].wait();
   if (result != VK_SUCCESS) {
-    VKR_EXEC_ERROR("Failed to wait for executor frame. VkResult: {}",
+    VULKGRAPH_EXEC_ERROR("Failed to wait for executor frame. VkResult: {}",
                    static_cast<int>(result));
   }
 }
 
 void Executor::beginRecording() {
   if (recording_) {
-    VKR_EXEC_ERROR("Executor is already recording");
+    VULKGRAPH_EXEC_ERROR("Executor is already recording");
   }
   auto &commands = command_buffers_[frame_slot_];
   commands.reset();
@@ -62,7 +61,7 @@ void Executor::beginRecording() {
 void Executor::submit(const VkSubmitInfo &synchronization) {
   ensureRecording("submit");
   if (rendering_active_) {
-    VKR_EXEC_ERROR("End dynamic rendering before submitting commands");
+    VULKGRAPH_EXEC_ERROR("End dynamic rendering before submitting commands");
   }
   if (profiler_) {
     profiler_->get().endFrame(commandBuffer());
@@ -84,7 +83,7 @@ void Executor::submitAndWait(const VkSubmitInfo &synchronization) {
 
 void Executor::wait() {
   if (recording_) {
-    VKR_EXEC_ERROR("Cannot wait on the executor while recording");
+    VULKGRAPH_EXEC_ERROR("Cannot wait on the executor while recording");
   }
   for (size_t index = 0; index < command_buffers_.size(); ++index) {
     command_buffers_[index].reset();
@@ -126,7 +125,7 @@ void Executor::transitionImage(VkImageMemoryBarrier barrier,
                                VkImageLayout previousLayout) {
   ensureRecording("transitionImage");
   if (rendering_active_) {
-    VKR_EXEC_ERROR("Image layout transitions require ending rendering");
+    VULKGRAPH_EXEC_ERROR("Image layout transitions require ending rendering");
   }
   const auto imageAccess = [this](VkImageLayout layout)
       -> std::pair<VkPipelineStageFlags, VkAccessFlags> {
@@ -193,7 +192,7 @@ void Executor::beginRendering(const VkRenderingInfo &info) {
   ensureRecording("beginRendering");
   if (!(queueFlags() & VK_QUEUE_GRAPHICS_BIT) || rendering_active_ ||
       info.renderArea.extent.width == 0 || info.renderArea.extent.height == 0) {
-    VKR_EXEC_ERROR("Cannot begin rendering inside a rendering scope or with an "
+    VULKGRAPH_EXEC_ERROR("Cannot begin rendering inside a rendering scope or with an "
                    "empty render area");
   }
   device_.cmdBeginRendering()(commandBuffer(), &info);
@@ -244,7 +243,7 @@ void Executor::beginTargetRendering(
   if (!(queueFlags() & VK_QUEUE_GRAPHICS_BIT) || rendering_active_ ||
       extent.width == 0 || extent.height == 0 ||
       (colorImage == VK_NULL_HANDLE && !depth)) {
-    VKR_EXEC_ERROR("Cannot begin rendering without a drawable target or inside "
+    VULKGRAPH_EXEC_ERROR("Cannot begin rendering without a drawable target or inside "
                    "a rendering scope");
   }
 
@@ -298,7 +297,7 @@ void Executor::beginTargetRendering(
 void Executor::endRendering() {
   ensureRecording("endRendering");
   if (!rendering_active_) {
-    VKR_EXEC_ERROR("Executor::endRendering called outside a rendering scope");
+    VULKGRAPH_EXEC_ERROR("Executor::endRendering called outside a rendering scope");
   }
   device_.cmdEndRendering()(commandBuffer());
   rendering_active_ = false;
@@ -314,10 +313,10 @@ void Executor::barrier(VkPipelineStageFlags sourceStage,
                        VkAccessFlags destinationAccess) {
   ensureRecording("barrier");
   if (rendering_active_) {
-    VKR_EXEC_ERROR("Executor::barrier requires ending rendering");
+    VULKGRAPH_EXEC_ERROR("Executor::barrier requires ending rendering");
   }
   if (sourceStage == 0 || destinationStage == 0) {
-    VKR_EXEC_ERROR("Barrier requires nonzero pipeline stages");
+    VULKGRAPH_EXEC_ERROR("Barrier requires nonzero pipeline stages");
   }
   VkMemoryBarrier barrier{};
   barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -334,10 +333,10 @@ void Executor::barrier(const res::BufferSlice &slice,
                        VkAccessFlags destinationAccess) {
   ensureRecording("barrier");
   if (rendering_active_) {
-    VKR_EXEC_ERROR("Executor::barrier requires ending rendering");
+    VULKGRAPH_EXEC_ERROR("Executor::barrier requires ending rendering");
   }
   if (!slice.valid() || sourceStage == 0 || destinationStage == 0) {
-    VKR_EXEC_ERROR("Buffer barrier requires a valid range and nonzero stages");
+    VULKGRAPH_EXEC_ERROR("Buffer barrier requires a valid range and nonzero stages");
   }
   VkBufferMemoryBarrier barrier{};
   barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
@@ -359,10 +358,10 @@ void Executor::bindPipeline(VkPipelineBindPoint point, VkPipeline pipeline,
   const bool compute = point == VK_PIPELINE_BIND_POINT_COMPUTE;
   if ((queueFlags() &
        (compute ? VK_QUEUE_COMPUTE_BIT : VK_QUEUE_GRAPHICS_BIT)) == 0) {
-    VKR_EXEC_ERROR("Pipeline bind point is unsupported by the executor queue");
+    VULKGRAPH_EXEC_ERROR("Pipeline bind point is unsupported by the executor queue");
   }
   if (pipeline == VK_NULL_HANDLE || layout == VK_NULL_HANDLE || !version) {
-    VKR_EXEC_ERROR("Cannot bind an invalid pipeline");
+    VULKGRAPH_EXEC_ERROR("Cannot bind an invalid pipeline");
   }
 
   auto &pipelines = pipelines_[frame_slot_];
@@ -383,50 +382,17 @@ void Executor::bindPipeline(const pipe::ComputePipeline &pipeline) {
                pipeline.layout(), pipeline.version());
 }
 
-void Executor::bindDescriptorSet(const pipe::GraphicsPipeline &pipeline,
-                                 uint32_t setIndex, pipe::DescriptorSet &set) {
-  bindDescriptorSet(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(),
-                    pipeline.desc().layout.setLayouts.size(), setIndex, set);
-}
-
-void Executor::bindDescriptorSet(const pipe::ComputePipeline &pipeline,
-                                 uint32_t setIndex, pipe::DescriptorSet &set) {
-  bindDescriptorSet(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(),
-                    pipeline.desc().layout.setLayouts.size(), setIndex, set);
-}
-
-void Executor::bindDescriptorSet(VkPipelineBindPoint point,
-                                 VkPipelineLayout layout, std::size_t setCount,
-                                 uint32_t setIndex, pipe::DescriptorSet &set) {
-  const auto commands = commandBuffer();
-  const auto capability = point == VK_PIPELINE_BIND_POINT_COMPUTE
-                              ? VK_QUEUE_COMPUTE_BIT
-                              : VK_QUEUE_GRAPHICS_BIT;
-  if ((queueFlags() & capability) == 0) {
-    VKR_EXEC_ERROR(
-        "Descriptor bind point is unsupported by the executor queue");
-  }
-  if (layout == VK_NULL_HANDLE || setIndex >= setCount) {
-    VKR_EXEC_ERROR("Descriptor set index {} is not declared in the pipeline",
-                   setIndex);
-  }
-  set.update();
-  const auto descriptor = set.set();
-  vkCmdBindDescriptorSets(commands, point, layout, setIndex, 1, &descriptor, 0,
-                          nullptr);
-}
-
 void Executor::dispatch(uint32_t groupCountX, uint32_t groupCountY,
                         uint32_t groupCountZ) {
   if ((queueFlags() & VK_QUEUE_COMPUTE_BIT) == 0 || rendering_active_) {
-    VKR_EXEC_ERROR(
+    VULKGRAPH_EXEC_ERROR(
         "Dispatch requires compute support outside dynamic rendering");
   }
   const auto &limits = device_.properties().limits;
   if (groupCountX == 0 || groupCountX > limits.maxComputeWorkGroupCount[0] ||
       groupCountY == 0 || groupCountY > limits.maxComputeWorkGroupCount[1] ||
       groupCountZ == 0 || groupCountZ > limits.maxComputeWorkGroupCount[2]) {
-    VKR_EXEC_ERROR("Invalid dispatch size: {}x{}x{}", groupCountX, groupCountY,
+    VULKGRAPH_EXEC_ERROR("Invalid dispatch size: {}x{}x{}", groupCountX, groupCountY,
                    groupCountZ);
   }
   vkCmdDispatch(commandBuffer(), groupCountX, groupCountY, groupCountZ);
@@ -460,7 +426,7 @@ void Executor::bindVertexBuffer(uint32_t vertexBinding,
       buffer.buffer() == VK_NULL_HANDLE || buffer.vertexCount() == 0 ||
       buffer.stride() == 0 ||
       offset / buffer.stride() >= buffer.vertexCount()) {
-    VKR_EXEC_ERROR("Invalid vertex buffer binding {} or offset {}",
+    VULKGRAPH_EXEC_ERROR("Invalid vertex buffer binding {} or offset {}",
                    vertexBinding, offset);
   }
   const auto handle = buffer.buffer();
@@ -471,7 +437,7 @@ void Executor::draw(uint32_t vertexCount, uint32_t instanceCount,
                     uint32_t firstVertex, uint32_t firstInstance) {
   ensureRecording("draw");
   if (!rendering_active_) {
-    VKR_EXEC_ERROR("Executor::draw requires an active rendering scope");
+    VULKGRAPH_EXEC_ERROR("Executor::draw requires an active rendering scope");
   }
   vkCmdDraw(commandBuffer(), vertexCount, instanceCount, firstVertex,
             firstInstance);
@@ -481,7 +447,7 @@ void Executor::drawIndexed(const scene::IndexBuffer &indexBuffer,
                            uint32_t instanceCount, uint32_t firstInstance) {
   ensureRecording("drawIndexed");
   if (!rendering_active_) {
-    VKR_EXEC_ERROR("Executor::drawIndexed requires an active rendering scope");
+    VULKGRAPH_EXEC_ERROR("Executor::drawIndexed requires an active rendering scope");
   }
 
   if (instanceCount == 0 || indexBuffer.indices().empty()) {
@@ -490,7 +456,7 @@ void Executor::drawIndexed(const scene::IndexBuffer &indexBuffer,
 
   if (indexBuffer.buffer() == VK_NULL_HANDLE ||
       indexBuffer.indices().size() > std::numeric_limits<uint32_t>::max()) {
-    VKR_EXEC_ERROR("Invalid index buffer or index count");
+    VULKGRAPH_EXEC_ERROR("Invalid index buffer or index count");
   }
   vkCmdBindIndexBuffer(commandBuffer(), indexBuffer.buffer(), 0,
                        VK_INDEX_TYPE_UINT16);
@@ -501,8 +467,8 @@ void Executor::drawIndexed(const scene::IndexBuffer &indexBuffer,
 
 void Executor::ensureRecording(std::string_view op) const {
   if (!recording_) {
-    VKR_EXEC_ERROR("Executor::{} requires an active command buffer", op);
+    VULKGRAPH_EXEC_ERROR("Executor::{} requires an active command buffer", op);
   }
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

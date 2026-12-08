@@ -1,14 +1,14 @@
-#include "vkr/logger.hh"
+#include "vulkgraph/logger.hh"
 #include "spdlog/common.h"
 #include <spdlog/pattern_formatter.h>
-#ifdef VKR_WINDOW_BACKEND_ANDROID
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
 #include <spdlog/sinks/android_sink.h>
 #else
 #include <spdlog/sinks/basic_file_sink.h>
 #endif
 #include <vector>
 
-namespace vkr {
+namespace vulkgraph {
 
 std::shared_ptr<UiLogSink> Logger::ui_sink_;
 std::shared_ptr<spdlog::logger> Logger::util_logger_;
@@ -26,20 +26,20 @@ void Logger::initialize() {
   std::call_once(once, []() -> void {
     std::vector<spdlog::sink_ptr> sinks;
 
-#ifdef VKR_WINDOW_BACKEND_ANDROID
-    sinks.push_back(std::make_shared<spdlog::sinks::android_sink_mt>("VKR"));
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
+    sinks.push_back(std::make_shared<spdlog::sinks::android_sink_mt>("VulkGraph"));
 #else
 
     auto console_formatter = std::make_unique<spdlog::pattern_formatter>();
     console_formatter->add_flag<Formatter>('*');
-    console_formatter->set_pattern("%^%*%$ \033[2mlibvkr::%n\033[0m %v");
+    console_formatter->set_pattern("%^%*%$ \033[2mlibvulkgraph::%n\033[0m %v");
 
     auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
     console_sink->set_formatter(std::move(console_formatter));
     sinks.push_back(console_sink);
 
     auto file_sink =
-        std::make_shared<spdlog::sinks::basic_file_sink_mt>("vkr.log", true);
+        std::make_shared<spdlog::sinks::basic_file_sink_mt>("vulkgraph.log", true);
     file_sink->set_pattern("[%T] [%l] %n: %v");
     sinks.push_back(file_sink);
 #endif
@@ -129,4 +129,4 @@ auto Logger::getMlLogger() -> std::shared_ptr<spdlog::logger> & {
   return ml_logger_;
 }
 
-} // namespace vkr
+} // namespace vulkgraph

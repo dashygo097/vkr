@@ -3,7 +3,7 @@
 #include <imgui.h>
 #include <string_view>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 inline void panelText(std::string_view text, ImGuiCol color = ImGuiCol_Text) {
   const char *begin = text.empty() ? "" : text.data();
@@ -22,4 +22,4 @@ inline void panelText(std::string_view text, ImGuiCol color = ImGuiCol_Text) {
   }
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

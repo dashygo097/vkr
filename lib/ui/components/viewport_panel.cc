@@ -1,7 +1,7 @@
-#include "vkr/ui/components/viewport_panel.hh"
+#include "vulkgraph/ui/components/viewport_panel.hh"
 #include <imgui.h>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 ViewportPanel::ViewportPanel(VkViewport &viewport, bool &focused, bool &hovered)
     : UiComponent("Viewport"), viewport_(viewport), focused_(focused),
@@ -59,4 +59,4 @@ void ViewportPanel::renderFullscreen(VkDescriptorSet texture) {
   render();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

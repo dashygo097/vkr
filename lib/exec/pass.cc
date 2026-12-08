@@ -1,19 +1,22 @@
-#include "vkr/exec/pass.hh"
-#include "vkr/logger.hh"
-#include "vkr/resource/texture.hh"
+#include "vulkgraph/exec/pass.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/resource/texture.hh"
 #include <algorithm>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
-auto Pass::dependencies() const
-    -> std::vector<std::reference_wrapper<const Pass>> {
-  return {};
-}
-
-auto Pass::name(std::string name) -> Pass & {
+void Pass::dependsOn(const Pass &source) {
   ensureConfigurable();
-  name_ = std::move(name);
-  return *this;
+  if (&source == this) {
+    VULKGRAPH_EXEC_ERROR("Pass '{}' cannot depend on itself", name_);
+  }
+  const auto existing = std::find_if(dependencies_.begin(), dependencies_.end(),
+                                     [&source](const auto &dependency) -> bool {
+                                       return &dependency.get() == &source;
+                                     });
+  if (existing == dependencies_.end()) {
+    dependencies_.emplace_back(source);
+  }
 }
 
 auto Pass::read(const res::Buffer &buffer, VkPipelineStageFlags stages,
@@ -51,7 +54,7 @@ auto Pass::addAccess(const res::BufferSlice &slice, VkMemoryBarrier2 scope)
   ensureConfigurable();
   if (!slice.valid() || (scope.srcStageMask | scope.dstStageMask) == 0 ||
       (scope.srcAccessMask | scope.dstAccessMask) == 0) {
-    VKR_EXEC_ERROR("Pass '{}' has an invalid buffer access", name_);
+    VULKGRAPH_EXEC_ERROR("Pass '{}' has an invalid buffer access", name_);
   }
   buffers_.emplace_back(slice, scope);
   return *this;
@@ -63,13 +66,13 @@ auto Pass::addAccess(const res::Texture &texture, VkMemoryBarrier2 scope)
   if (!texture.hasImage() || texture.layout() == VK_IMAGE_LAYOUT_UNDEFINED ||
       (scope.srcStageMask | scope.dstStageMask) == 0 ||
       (scope.srcAccessMask | scope.dstAccessMask) == 0) {
-    VKR_EXEC_ERROR("Pass '{}' has an invalid texture access", name_);
+    VULKGRAPH_EXEC_ERROR("Pass '{}' has an invalid texture access", name_);
   }
   textures_.emplace_back(std::cref(texture), scope);
   return *this;
 }
 
-auto Pass::resourceWriteCount() const noexcept -> size_t {
+auto Pass::writeCount() const noexcept -> size_t {
   const auto writes = [](const auto &entry) -> bool {
     return entry.second.srcStageMask != 0;
   };
@@ -79,20 +82,20 @@ auto Pass::resourceWriteCount() const noexcept -> size_t {
              std::count_if(textures_.begin(), textures_.end(), writes));
 }
 
-auto Pass::resourceReadCount() const noexcept -> size_t {
-  return buffers_.size() + textures_.size() - resourceWriteCount();
+auto Pass::readCount() const noexcept -> size_t {
+  return buffers_.size() + textures_.size() - writeCount();
 }
 
 void Pass::validateResources() const {
   for (const auto &[slice, scope] : buffers_) {
     if (!slice.valid()) {
-      VKR_EXEC_ERROR("Pass '{}' refers to an invalid buffer range", name_);
+      VULKGRAPH_EXEC_ERROR("Pass '{}' refers to an invalid buffer range", name_);
     }
   }
   for (const auto &[texture, scope] : textures_) {
     if (!texture.get().hasImage() ||
         texture.get().layout() == VK_IMAGE_LAYOUT_UNDEFINED) {
-      VKR_EXEC_ERROR("Pass '{}' refers to an invalid texture", name_);
+      VULKGRAPH_EXEC_ERROR("Pass '{}' refers to an invalid texture", name_);
     }
   }
 }
@@ -152,10 +155,10 @@ auto Pass::memoryDependency(const res::BufferSlice &readback) const noexcept
 
 void Pass::ensureConfigurable() const {
   if (configuration_locked_) {
-    VKR_EXEC_ERROR("Pass '{}' configuration is frozen; destroy the graph "
+    VULKGRAPH_EXEC_ERROR("Pass '{}' configuration is frozen; destroy the graph "
                    "before changing it",
                    name_);
   }
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

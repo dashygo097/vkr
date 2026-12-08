@@ -1,10 +1,10 @@
-#include "vkr/exec/apps/render.hh"
-#include "vkr/exec/capability.hh"
-#include "vkr/exec/passes/present.hh"
-#include "vkr/exec/passes/ui.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/apps/render.hh"
+#include "vulkgraph/exec/capability.hh"
+#include "vulkgraph/exec/passes/present.hh"
+#include "vulkgraph/exec/passes/ui.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 RenderApplication::~RenderApplication() {
   if (ui_) {
@@ -31,7 +31,7 @@ void RenderApplication::initVulkan() {
   ctx.commandPool.queueRole = core::CommandQueueRole::Graphics;
 
   if (!ctx.isValid()) {
-    VKR_EXEC_ERROR("invalid app config");
+    VULKGRAPH_EXEC_ERROR("invalid app config");
   }
 
   // asset
@@ -72,7 +72,7 @@ void RenderApplication::initVulkan() {
   device_ = std::make_unique<core::Device>(*instance_, *surface_);
   device_->update(ctx.device);
   if (!device_->supportsGraphics() || !device_->supportsPresent()) {
-    VKR_EXEC_ERROR("rendering requires graphics and present queue support");
+    VULKGRAPH_EXEC_ERROR("rendering requires graphics and present queue support");
   }
 
   // swapchain
@@ -119,16 +119,16 @@ void RenderApplication::initVulkan() {
 
 void RenderApplication::present(const Pass &source) {
   if (presentation_source_) {
-    VKR_EXEC_ERROR("A presentation source is already selected");
+    VULKGRAPH_EXEC_ERROR("A presentation source is already selected");
   }
-  const auto registered = graph().getPass<Pass>(source.name());
-  if (!registered || &registered->get() != &source ||
+  const auto producer = graph().getPass<Pass>(source.name());
+  if (!producer || &producer->get() != &source ||
       !source.capability<RenderTargetCapability>()) {
-    VKR_EXEC_ERROR(
+    VULKGRAPH_EXEC_ERROR(
         "Presentation source '{}' must be a render target in the graph",
         source.name());
   }
-  presentation_source_ = source;
+  presentation_source_ = std::cref(source);
 }
 
 void RenderApplication::createGraph() {
@@ -136,20 +136,17 @@ void RenderApplication::createGraph() {
   presentation_source_.reset();
   buildGraph();
   if (!presentation_source_) {
-    VKR_EXEC_ERROR("RenderApplication requires a presentation source");
+    VULKGRAPH_EXEC_ERROR("RenderApplication requires a presentation source");
   }
   const auto &source = presentation_source_->get();
 
+  Pass &output =
+      ui_ ? static_cast<Pass &>(graph_->ui("ui", {}, *presentation_, *ui_))
+          : static_cast<Pass &>(graph_->present("present", {}, *presentation_));
+  graph_->sample(output, source, 0, 0);
+  graph_->create();
   if (ui_) {
-    auto &pass = graph_->addPass<UiPass>(*executor_, *presentation_, *device_,
-                                         source, *ui_);
-    pass.name("ui");
-    graph_->create();
-    ui_->bindGraph(*graph_, source, pass);
-  } else {
-    graph_->addPass<PresentPass>(*executor_, *presentation_, *device_, source)
-        .name("present");
-    graph_->create();
+    ui_->bindGraph(*graph_, source, output);
   }
 }
 
@@ -202,9 +199,9 @@ void RenderApplication::drawFrame() {
   const auto presented = presentation_->present();
   const auto report = profiler_ ? profiler_->collect() : ProfileReport{};
   if (ctx.profiler.logReport && !report.gpuSamples.empty()) {
-    VKR_EXEC_TRACE("Device profile report:");
+    VULKGRAPH_EXEC_TRACE("Device profile report:");
     for (const auto &sample : report.gpuSamples) {
-      VKR_EXEC_TRACE("  {}: {:.6f} ms", sample.name, sample.milliseconds);
+      VULKGRAPH_EXEC_TRACE("  {}: {:.6f} ms", sample.name, sample.milliseconds);
     }
   }
 
@@ -222,9 +219,9 @@ void RenderApplication::handlePresentationResult(VkResult result) {
     recreateSwapchain();
     break;
   case VK_ERROR_SURFACE_LOST_KHR:
-    VKR_EXEC_ERROR("The render window surface was lost");
+    VULKGRAPH_EXEC_ERROR("The render window surface was lost");
   default:
-    VKR_EXEC_ERROR("Swapchain operation failed: {}", static_cast<int>(result));
+    VULKGRAPH_EXEC_ERROR("Swapchain operation failed: {}", static_cast<int>(result));
   }
 }
 
@@ -282,4 +279,4 @@ auto RenderApplication::loadSnapshot() const
   return saved;
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

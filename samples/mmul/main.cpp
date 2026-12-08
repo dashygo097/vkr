@@ -7,10 +7,10 @@
 #include <numeric>
 #include <stdexcept>
 #include <vector>
-#include <vkr.hh>
+#include <vulkgraph.hh>
 
-using namespace vkr::exec;
-using namespace vkr::res;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
 
 namespace {
 
@@ -105,7 +105,7 @@ class MMulApplication final : public ComputeApplication {
         .uniform(1, 0)
         .shader(
             "mmul",
-#ifdef VKR_HAS_SLANG
+#ifdef VULKGRAPH_HAS_SLANG
             ShaderModuleDesc::computeSlangFile(resolve("shaders/mmul.slang")))
 #else
             ShaderModuleDesc::computeGlslFile(resolve("shaders/mmul.comp")))
@@ -113,10 +113,9 @@ class MMulApplication final : public ComputeApplication {
         .dispatch2D(LocalSize, M, LocalSize, N);
 
     auto &pass = graph().compute("mmul", passDesc);
-    pass.storage(0, 0, *input_A_)
-        .storage(0, 1, *input_B_)
-        .storage(0, 2, *output_C_)
-        .uniform(1, 0, *params_);
+    auto &sets = pass.descriptorSets(0);
+    sets[0].storage(0, *input_A_).storage(1, *input_B_).storage(2, *output_C_);
+    sets[1].uniform(0, *params_);
     pass.read(*input_A_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
               VK_ACCESS_SHADER_READ_BIT)
         .read(*input_B_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
@@ -195,4 +194,4 @@ class MMulApplication final : public ComputeApplication {
   }
 };
 
-VKR_COMP_APP_BENCHMARK(MMulApplication, WarmupRuns, MeasuredRuns)
+VULKGRAPH_COMP_APP_BENCHMARK(MMulApplication, WarmupRuns, MeasuredRuns)

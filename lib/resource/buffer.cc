@@ -1,12 +1,12 @@
-#include "vkr/resource/buffer.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/resource/buffer.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <limits>
 #include <utility>
 
-namespace vkr::res {
+namespace vulkgraph::res {
 
 Buffer::Buffer(const core::Device &device) : device_(device) {}
 
@@ -40,7 +40,7 @@ void Buffer::swap(Buffer &other) noexcept {
 void Buffer::create(VkDeviceSize size, VkBufferUsageFlags usage,
                     VkMemoryPropertyFlags properties) {
   if (size == 0 || usage == 0) {
-    VKR_RES_ERROR("Buffer requires a nonzero size and usage");
+    VULKGRAPH_RES_ERROR("Buffer requires a nonzero size and usage");
   }
 
   size_ = size;
@@ -55,7 +55,7 @@ void Buffer::create(VkDeviceSize size, VkBufferUsageFlags usage,
 
   if (vkCreateBuffer(device_.device(), &bufferInfo, nullptr, &vk_buffer_) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to create buffer");
+    VULKGRAPH_RES_ERROR("Failed to create buffer");
   }
 
   VkMemoryRequirements memRequirements{};
@@ -76,20 +76,20 @@ void Buffer::create(VkDeviceSize size, VkBufferUsageFlags usage,
       VK_SUCCESS) {
     vkDestroyBuffer(device_.device(), vk_buffer_, nullptr);
     vk_buffer_ = VK_NULL_HANDLE;
-    VKR_RES_ERROR("Failed to allocate buffer memory");
+    VULKGRAPH_RES_ERROR("Failed to allocate buffer memory");
   }
 
   if (vkBindBufferMemory(device_.device(), vk_buffer_, vk_memory_, 0) !=
       VK_SUCCESS) {
     destroy();
-    VKR_RES_ERROR("Failed to bind buffer memory");
+    VULKGRAPH_RES_ERROR("Failed to bind buffer memory");
   }
 }
 
 void Buffer::update(VkDeviceSize size, VkBufferUsageFlags usage,
                     VkMemoryPropertyFlags properties, bool mapOnCreate) {
   if (mapOnCreate && (properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0) {
-    VKR_RES_ERROR("Mapped buffer configuration requires HOST_VISIBLE memory");
+    VULKGRAPH_RES_ERROR("Mapped buffer configuration requires HOST_VISIBLE memory");
   }
 
   Buffer next{device_};
@@ -123,13 +123,13 @@ auto Buffer::map(VkDeviceSize size, VkDeviceSize offset) -> void * {
   validateRange(size, offset);
 
   if (!hostVisible()) {
-    VKR_RES_ERROR("Cannot map buffer without HOST_VISIBLE memory");
+    VULKGRAPH_RES_ERROR("Cannot map buffer without HOST_VISIBLE memory");
   }
 
   if (mapped_ == nullptr) {
     if (vkMapMemory(device_.device(), vk_memory_, 0, VK_WHOLE_SIZE, 0,
                     &mapped_) != VK_SUCCESS) {
-      VKR_RES_ERROR("Failed to map buffer memory");
+      VULKGRAPH_RES_ERROR("Failed to map buffer memory");
     }
   }
 
@@ -146,7 +146,7 @@ void Buffer::unmap() noexcept {
 void Buffer::write(const void *data, VkDeviceSize size, VkDeviceSize offset) {
   if (data == nullptr || size == 0 || size == VK_WHOLE_SIZE ||
       size > std::numeric_limits<size_t>::max()) {
-    VKR_RES_ERROR("Buffer write requires data and an explicit nonzero size");
+    VULKGRAPH_RES_ERROR("Buffer write requires data and an explicit nonzero size");
   }
 
   const bool alreadyMapped = mapped_ != nullptr;
@@ -168,7 +168,7 @@ void Buffer::write(const void *data, VkDeviceSize size, VkDeviceSize offset) {
 void Buffer::read(void *data, VkDeviceSize size, VkDeviceSize offset) {
   if (data == nullptr || size == 0 || size == VK_WHOLE_SIZE ||
       size > std::numeric_limits<size_t>::max()) {
-    VKR_RES_ERROR("Buffer read requires data and an explicit nonzero size");
+    VULKGRAPH_RES_ERROR("Buffer read requires data and an explicit nonzero size");
   }
 
   const bool alreadyMapped = isMapped();
@@ -195,14 +195,21 @@ auto Buffer::slice(VkDeviceSize offset,
 BufferSlice::BufferSlice(const Buffer &source, VkDeviceSize offset,
                          VkDeviceSize size)
     : source_(source), offset_(offset), size_(size) {
-  source_.validateRange(size_, offset_);
-  if (size_ == VK_WHOLE_SIZE) {
+  if (size_ == VK_WHOLE_SIZE && offset_ < source_.size()) {
     size_ = source_.size() - offset_;
+  }
+  if (!source_.isValid()) {
+    VULKGRAPH_RES_ERROR("Cannot access invalid buffer");
+  }
+  if (!valid()) {
+    VULKGRAPH_RES_ERROR("Buffer access exceeds buffer bounds");
   }
 }
 
 auto BufferSlice::descriptorInfo() const -> VkDescriptorBufferInfo {
-  source_.validateRange(size_, offset_);
+  if (!valid()) {
+    VULKGRAPH_RES_ERROR("Cannot describe an invalid buffer slice");
+  }
   return {source_.buffer(), offset_, size_};
 }
 
@@ -212,7 +219,7 @@ void Buffer::flush(VkDeviceSize size, VkDeviceSize offset) {
     return;
   }
   if (vkFlushMappedMemoryRanges(device_.device(), 1, &range) != VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to flush buffer memory");
+    VULKGRAPH_RES_ERROR("Failed to flush buffer memory");
   }
 }
 
@@ -223,17 +230,17 @@ void Buffer::invalidate(VkDeviceSize size, VkDeviceSize offset) {
   }
   if (vkInvalidateMappedMemoryRanges(device_.device(), 1, &range) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to invalidate buffer memory");
+    VULKGRAPH_RES_ERROR("Failed to invalidate buffer memory");
   }
 }
 
 void Buffer::validateRange(VkDeviceSize size, VkDeviceSize offset) const {
   if (!isValid()) {
-    VKR_RES_ERROR("Cannot access invalid buffer");
+    VULKGRAPH_RES_ERROR("Cannot access invalid buffer");
   }
   if (offset >= size_ || size == 0 ||
       (size != VK_WHOLE_SIZE && size > size_ - offset)) {
-    VKR_RES_ERROR("Buffer access exceeds buffer bounds");
+    VULKGRAPH_RES_ERROR("Buffer access exceeds buffer bounds");
   }
 }
 
@@ -241,7 +248,7 @@ auto Buffer::mappedRange(VkDeviceSize size, VkDeviceSize offset) const
     -> VkMappedMemoryRange {
   validateRange(size, offset);
   if (!isMapped()) {
-    VKR_RES_ERROR("Cannot synchronize unmapped buffer memory");
+    VULKGRAPH_RES_ERROR("Cannot synchronize unmapped buffer memory");
   }
 
   const auto end = size == VK_WHOLE_SIZE ? size_ : offset + size;
@@ -257,4 +264,4 @@ auto Buffer::mappedRange(VkDeviceSize size, VkDeviceSize offset) const
   return range;
 }
 
-} // namespace vkr::res
+} // namespace vulkgraph::res

@@ -1,13 +1,29 @@
-#include "vkr/core/command/buffer.hh"
-#include "vkr/core/command/pool.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/command/buffer.hh"
+#include "vulkgraph/core/command/pool.hh"
+#include "vulkgraph/logger.hh"
 #include <utility>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 CommandBuffer::CommandBuffer(const Device &device,
-                             const CommandPool &commandPool) noexcept
-    : device_(device), command_pool_(commandPool) {}
+                             const CommandPool &commandPool)
+    : device_(device), command_pool_(commandPool) {
+  if (command_pool_.commandPool() == VK_NULL_HANDLE) {
+    VULKGRAPH_CORE_ERROR("Command pool is not initialized");
+  }
+
+  VkCommandBufferAllocateInfo info{};
+  info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+  info.commandPool = command_pool_.commandPool();
+  info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+  info.commandBufferCount = 1;
+  const auto result =
+      vkAllocateCommandBuffers(device_.device(), &info, &vk_command_buffer_);
+  if (result != VK_SUCCESS) {
+    VULKGRAPH_CORE_ERROR("Failed to allocate command buffer. VkResult: {}",
+                   static_cast<int>(result));
+  }
+}
 
 CommandBuffer::~CommandBuffer() { destroy(); }
 
@@ -20,32 +36,32 @@ CommandBuffer::CommandBuffer(CommandBuffer &&other) noexcept
 
 void CommandBuffer::begin(VkCommandBufferUsageFlags flags) {
   if (!valid() || pending_) {
-    VKR_CORE_ERROR("Cannot begin an invalid or pending command buffer");
+    VULKGRAPH_CORE_ERROR("Cannot begin an invalid or pending command buffer");
   }
   VkCommandBufferBeginInfo info{};
   info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
   info.flags = flags;
   const auto result = vkBeginCommandBuffer(vk_command_buffer_, &info);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to begin command buffer. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to begin command buffer. VkResult: {}",
                    static_cast<int>(result));
   }
 }
 
 void CommandBuffer::end() {
   if (!valid()) {
-    VKR_CORE_ERROR("Cannot end an invalid command buffer");
+    VULKGRAPH_CORE_ERROR("Cannot end an invalid command buffer");
   }
   const auto result = vkEndCommandBuffer(vk_command_buffer_);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to end command buffer. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to end command buffer. VkResult: {}",
                    static_cast<int>(result));
   }
 }
 
 void CommandBuffer::submit(const VkSubmitInfo &synchronization) {
   if (!valid() || pending_) {
-    VKR_CORE_ERROR("Cannot submit an invalid or pending command buffer");
+    VULKGRAPH_CORE_ERROR("Cannot submit an invalid or pending command buffer");
   }
   if (synchronization.commandBufferCount != 0 ||
       (synchronization.waitSemaphoreCount != 0 &&
@@ -53,7 +69,7 @@ void CommandBuffer::submit(const VkSubmitInfo &synchronization) {
         !synchronization.pWaitDstStageMask)) ||
       (synchronization.signalSemaphoreCount != 0 &&
        !synchronization.pSignalSemaphores)) {
-    VKR_CORE_ERROR("Invalid command buffer submission synchronization");
+    VULKGRAPH_CORE_ERROR("Invalid command buffer submission synchronization");
   }
 
   if (completion_) {
@@ -69,7 +85,7 @@ void CommandBuffer::submit(const VkSubmitInfo &synchronization) {
   const auto result =
       vkQueueSubmit(command_pool_.queue(), 1, &info, completion_->fence());
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to submit command buffer. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to submit command buffer. VkResult: {}",
                    static_cast<int>(result));
   }
   pending_ = true;
@@ -78,7 +94,7 @@ void CommandBuffer::submit(const VkSubmitInfo &synchronization) {
 void CommandBuffer::submitAndWait() {
   submit();
   if (const auto result = wait(); result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to wait for command buffer. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to wait for command buffer. VkResult: {}",
                    static_cast<int>(result));
   }
 }
@@ -98,21 +114,21 @@ auto CommandBuffer::wait() noexcept -> VkResult {
 
 void CommandBuffer::reset(VkCommandBufferResetFlags flags) {
   if (!valid()) {
-    VKR_CORE_ERROR("Cannot reset an invalid command buffer");
+    VULKGRAPH_CORE_ERROR("Cannot reset an invalid command buffer");
   }
-  if ((command_pool_.flags_ &
+  if ((command_pool_.flags() &
        VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT) == 0) {
-    VKR_CORE_ERROR(
+    VULKGRAPH_CORE_ERROR(
         "Command buffer reset requires a pool supporting individual resets");
   }
   if (const auto result = wait(); result != VK_SUCCESS) {
-    VKR_CORE_ERROR(
+    VULKGRAPH_CORE_ERROR(
         "Failed to wait before resetting command buffer. VkResult: {}",
         static_cast<int>(result));
   }
   const auto result = vkResetCommandBuffer(vk_command_buffer_, flags);
   if (result != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to reset command buffer. VkResult: {}",
+    VULKGRAPH_CORE_ERROR("Failed to reset command buffer. VkResult: {}",
                    static_cast<int>(result));
   }
 }
@@ -128,4 +144,4 @@ void CommandBuffer::destroy() noexcept {
   completion_.reset();
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

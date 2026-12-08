@@ -1,6 +1,6 @@
-#include "vkr/exec/apps/render.hh"
-#include "vkr/exec/passes/raster.hh"
-#include "vkr/scene/geometry/vbos.hh"
+#include "vulkgraph/exec/apps/render.hh"
+#include "vulkgraph/exec/passes/raster.hh"
+#include "vulkgraph/scene/geometry/vbos.hh"
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <atomic>
@@ -12,9 +12,9 @@
 
 namespace {
 
-using vkr::exec::RasterPassDesc;
-using vkr::res::ShaderModuleDesc;
-using vkr::scene::Vertex2D;
+using vulkgraph::exec::RasterPassDesc;
+using vulkgraph::res::ShaderModuleDesc;
+using vulkgraph::scene::Vertex2D;
 
 constexpr auto vertexShader = R"glsl(#version 450
 layout(location = 0) in vec2 position;
@@ -36,7 +36,7 @@ void main() {
 }
 )glsl";
 
-class TriangleApp final : public vkr::exec::RenderApplication {
+class TriangleApp final : public vulkgraph::exec::RenderApplication {
 public:
   TriangleApp(ANativeWindow &nativeWindow, std::filesystem::path dataPath,
               const std::atomic_bool &stopRequested)

@@ -1,8 +1,8 @@
-#include "vkr/logger.hh"
-#include "vkr/util/compiler.hh"
-#include "vkr/util/io.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/util/compiler.hh"
+#include "vulkgraph/util/io.hh"
 
-#ifdef VKR_HAS_SLANG
+#ifdef VULKGRAPH_HAS_SLANG
 #include <slang/slang-com-ptr.h>
 #include <slang/slang.h>
 #endif
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 namespace {
 
@@ -23,7 +23,7 @@ auto loadSlangSource(const SlangCompileDesc &desc) -> std::string {
   return fread_string(desc.path);
 }
 
-#ifdef VKR_HAS_SLANG
+#ifdef VULKGRAPH_HAS_SLANG
 
 auto blobString(ISlangBlob *blob) -> std::string {
   if (blob == nullptr || blob->getBufferPointer() == nullptr ||
@@ -67,11 +67,11 @@ auto ShaderCompiler::compileSlang(const SlangCompileDesc &desc)
     return result;
   }
 
-#ifndef VKR_HAS_SLANG
-  result.error = "VKR was built without Slang support";
+#ifndef VULKGRAPH_HAS_SLANG
+  result.error = "VulkGraph was built without Slang support";
   return result;
 #else
-  VKR_UTIL_DEBUG("Compiling Slang shader: {}", desc.label);
+  VULKGRAPH_UTIL_DEBUG("Compiling Slang shader: {}", desc.label);
 
   Slang::ComPtr<slang::IGlobalSession> globalSession;
   if (SLANG_FAILED(slang::createGlobalSession(globalSession.writeRef()))) {
@@ -214,4 +214,4 @@ auto ShaderCompiler::compileSlang(const SlangCompileDesc &desc)
 #endif
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

@@ -1,16 +1,18 @@
-#include "vkr/exec/graph.hh"
-#include "vkr/exec/capability.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/exec/passes/compute.hh"
-#include "vkr/exec/passes/feedback_fullscreen.hh"
-#include "vkr/exec/passes/fullscreen.hh"
-#include "vkr/exec/passes/overlay.hh"
-#include "vkr/exec/passes/raster.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/exec/graph.hh"
+#include "vulkgraph/exec/capability.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/exec/passes/compute.hh"
+#include "vulkgraph/exec/passes/fullscreen.hh"
+#include "vulkgraph/exec/passes/overlay.hh"
+#include "vulkgraph/exec/passes/present.hh"
+#include "vulkgraph/exec/passes/raster.hh"
+#include "vulkgraph/exec/passes/ui.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/pipeline/descriptors/set.hh"
 #include <algorithm>
 #include <queue>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
 Graph::Graph(Executor &executor) : executor_(executor) {}
 
@@ -18,34 +20,24 @@ Graph::~Graph() { destroy(); }
 
 void Graph::ensureBuilding() const {
   if (state_ != State::Building) {
-    VKR_EXEC_ERROR(
+    VULKGRAPH_EXEC_ERROR(
         "Graph configuration is frozen; destroy it before changing it");
   }
-}
-
-void Graph::addPass(std::unique_ptr<Pass> pass) {
-  ensureBuilding();
-
-  if (!pass) {
-    VKR_EXEC_ERROR("Cannot add a null graph pass");
-  }
-
-  passes_.push_back(std::move(pass));
 }
 
 void Graph::addDependency(std::string producer, std::string consumer) {
   ensureBuilding();
 
   if (producer.empty()) {
-    VKR_EXEC_ERROR("Graph dependency has an empty producer");
+    VULKGRAPH_EXEC_ERROR("Graph dependency has an empty producer");
   }
 
   if (consumer.empty()) {
-    VKR_EXEC_ERROR("Graph dependency has an empty consumer");
+    VULKGRAPH_EXEC_ERROR("Graph dependency has an empty consumer");
   }
 
   if (producer == consumer) {
-    VKR_EXEC_ERROR("Graph pass '{}' cannot depend on itself", producer);
+    VULKGRAPH_EXEC_ERROR("Graph pass '{}' cannot depend on itself", producer);
   }
 
   manual_dependencies_[std::move(producer)].push_back(std::move(consumer));
@@ -55,51 +47,94 @@ template <typename PassT, typename Desc, typename... Args>
 auto Graph::addConfiguredPass(std::string name, const Desc &desc,
                               Args &&...args) -> PassT & {
   ensureBuilding();
-  auto pass = std::make_unique<PassT>(std::forward<Args>(args)...);
-  pass->name(std::move(name));
+  auto pass =
+      std::make_unique<PassT>(std::move(name), std::forward<Args>(args)...);
   pass->update(desc);
   auto &result = *pass;
-  addPass(std::move(pass));
+  passes_.push_back(std::move(pass));
   return result;
 }
 
 auto Graph::compute(std::string name, const ComputePassDesc &desc)
     -> ComputePass & {
   return addConfiguredPass<ComputePass>(std::move(name), desc, executor_,
-                                        executor_.device_);
+                                        executor_.device());
 }
 
 auto Graph::raster(std::string name, const RasterPassDesc &desc)
     -> RasterPass & {
   return addConfiguredPass<RasterPass>(std::move(name), desc, executor_,
-                                       executor_.device_);
+                                       executor_.device());
 }
 
-auto Graph::overlay(std::string name, Pass &source, const OverlayPassDesc &desc)
-    -> OverlayPass & {
-  if (!source.capability<RenderTargetCapability>() ||
-      std::none_of(passes_.begin(), passes_.end(),
-                   [&source](const auto &pass) -> bool {
-                     return pass.get() == &source;
-                   })) {
-    VKR_EXEC_ERROR("Overlay source '{}' must be a target in this graph",
+auto Graph::overlay(std::string name, const Pass &source,
+                    const OverlayPassDesc &desc) -> OverlayPass & {
+  const auto producer = getPass<Pass>(source.name());
+  if (!producer || &producer->get() != &source ||
+      !source.capability<RenderTargetCapability>()) {
+    VULKGRAPH_EXEC_ERROR("Overlay source '{}' must be a render target in the graph",
                    source.name());
   }
   return addConfiguredPass<OverlayPass>(std::move(name), desc, executor_,
-                                        executor_.device_,
-                                        executor_.command_pool_, source);
+                                        executor_.device(),
+                                        executor_.commandPool(), source);
 }
 
 auto Graph::fullscreen(std::string name, const FullscreenPassDesc &desc)
     -> FullscreenPass & {
   return addConfiguredPass<FullscreenPass>(std::move(name), desc, executor_,
-                                           executor_.device_);
+                                           executor_.device());
 }
 
-auto Graph::feedback(std::string name, const FeedbackFullscreenPassDesc &desc)
-    -> FeedbackFullscreenPass & {
-  return addConfiguredPass<FeedbackFullscreenPass>(
-      std::move(name), desc, executor_, executor_.device_);
+auto Graph::present(std::string name, const PresentPassDesc &desc,
+                    const Presentation &presentation) -> PresentPass & {
+  return addConfiguredPass<PresentPass>(std::move(name), desc, executor_,
+                                        executor_.device(), presentation);
+}
+
+auto Graph::ui(std::string name, const UiPassDesc &desc,
+               const Presentation &presentation, vulkgraph::ui::UI &ui) -> UiPass & {
+  return addConfiguredPass<UiPass>(std::move(name), desc, executor_,
+                                   executor_.device(), presentation, ui);
+}
+
+auto Graph::sample(Pass &consumer, const Pass &source, uint32_t set,
+                   uint32_t binding, VkImageAspectFlagBits aspect) -> Graph & {
+  ensureBuilding();
+  if (&consumer == &source || !source.capability<RenderTargetCapability>() ||
+      (aspect != VK_IMAGE_ASPECT_COLOR_BIT &&
+       aspect != VK_IMAGE_ASPECT_DEPTH_BIT)) {
+    VULKGRAPH_EXEC_ERROR(
+        "Pass '{}' requires another color or depth target for sampling",
+        consumer.name());
+  }
+  size_t consumerIndex = passes_.size();
+  size_t sourceIndex = passes_.size();
+  for (size_t index = 0; index < passes_.size(); ++index) {
+    if (passes_[index].get() == &consumer) {
+      consumerIndex = index;
+    }
+    if (passes_[index].get() == &source) {
+      sourceIndex = index;
+    }
+  }
+  if (consumerIndex == passes_.size() || sourceIndex == passes_.size()) {
+    VULKGRAPH_EXEC_ERROR(
+        "Both passes must belong to the graph before connecting them");
+  }
+  const auto descriptors = consumer.capability<DescriptorSetsCapability>();
+  if (!descriptors || set >= descriptors->get().descriptorSets(0).size()) {
+    VULKGRAPH_EXEC_ERROR("Pass '{}' does not declare descriptor set {}",
+                   consumer.name(), set);
+  }
+  const auto location = std::tuple{consumerIndex, set, binding};
+  if (sampled_targets_.count(location)) {
+    VULKGRAPH_EXEC_ERROR("Pass '{}' already samples at set {}, binding {}",
+                   consumer.name(), set, binding);
+  }
+  consumer.dependsOn(source);
+  sampled_targets_.emplace(location, std::pair{sourceIndex, aspect});
+  return *this;
 }
 
 auto Graph::readback(const res::Buffer &buffer) -> Graph & {
@@ -109,7 +144,7 @@ auto Graph::readback(const res::Buffer &buffer) -> Graph & {
 auto Graph::readback(const res::BufferSlice &slice) -> Graph & {
   ensureBuilding();
   if (!slice.valid() || !slice.hostVisible()) {
-    VKR_EXEC_ERROR("Graph readback requires a valid host-visible buffer range");
+    VULKGRAPH_EXEC_ERROR("Graph readback requires a valid host-visible buffer range");
   }
   readbacks_.push_back(slice);
   return *this;
@@ -117,7 +152,7 @@ auto Graph::readback(const res::BufferSlice &slice) -> Graph & {
 
 void Graph::compile() {
   if (state_ == State::Created) {
-    VKR_EXEC_ERROR("Destroy the graph before recompiling it");
+    VULKGRAPH_EXEC_ERROR("Destroy the graph before recompiling it");
   }
   if (state_ == State::Compiled) {
     return;
@@ -130,17 +165,17 @@ void Graph::compile() {
   for (size_t index = 0; index < passCount; ++index) {
     const auto &name = passes_[index]->name();
     if (name.empty()) {
-      VKR_EXEC_ERROR("Graph pass at index {} has an empty name", index);
+      VULKGRAPH_EXEC_ERROR("Graph pass at index {} has an empty name", index);
     }
     if (!indices.emplace(name, index).second) {
-      VKR_EXEC_ERROR("Graph pass '{}' is duplicated", name);
+      VULKGRAPH_EXEC_ERROR("Graph pass '{}' is duplicated", name);
     }
   }
 
   for (const auto &pass : passes_) {
     const auto flags = pass->requiredQueueFlags();
     if ((executor_.queueFlags() & flags) != flags) {
-      VKR_EXEC_ERROR(
+      VULKGRAPH_EXEC_ERROR(
           "Pass '{}' requires queue flags {:#x}, queue provides {:#x}",
           pass->name(), flags, executor_.queueFlags());
     }
@@ -163,14 +198,14 @@ void Graph::compile() {
   for (const auto &[producerName, consumers] : manual_dependencies_) {
     const auto producer = indices.find(producerName);
     if (producer == indices.end()) {
-      VKR_EXEC_ERROR("Graph dependency references unknown producer '{}'",
+      VULKGRAPH_EXEC_ERROR("Graph dependency references unknown producer '{}'",
                      producerName);
     }
 
     for (const auto &consumerName : consumers) {
       const auto consumer = indices.find(consumerName);
       if (consumer == indices.end()) {
-        VKR_EXEC_ERROR("Graph dependency references unknown consumer '{}'",
+        VULKGRAPH_EXEC_ERROR("Graph dependency references unknown consumer '{}'",
                        consumerName);
       }
       addDependency(producer->second, consumer->second);
@@ -184,11 +219,11 @@ void Graph::compile() {
       if (producer == indices.end() ||
           std::addressof(*passes_[producer->second]) !=
               std::addressof(source)) {
-        VKR_EXEC_ERROR("Pass '{}' input '{}' does not belong to the graph",
+        VULKGRAPH_EXEC_ERROR("Pass '{}' input '{}' does not belong to the graph",
                        passes_[consumer]->name(), source.name());
       }
       if (producer->second == consumer) {
-        VKR_EXEC_ERROR("Graph pass '{}' cannot depend on itself",
+        VULKGRAPH_EXEC_ERROR("Graph pass '{}' cannot depend on itself",
                        source.name());
       }
       addDependency(producer->second, consumer);
@@ -223,7 +258,7 @@ void Graph::compile() {
   }
 
   if (ordered.size() != passCount) {
-    VKR_EXEC_ERROR("Graph contains a dependency cycle");
+    VULKGRAPH_EXEC_ERROR("Graph contains a dependency cycle");
   }
 
   const auto mergeBarrier = [](VkMemoryBarrier2 &barrier,
@@ -253,7 +288,7 @@ void Graph::compile() {
 
   for (const auto &slice : readbacks_) {
     if (!slice.valid() || !slice.hostVisible()) {
-      VKR_EXEC_ERROR(
+      VULKGRAPH_EXEC_ERROR(
           "Graph readback requires a valid host-visible buffer range");
     }
     VkMemoryBarrier2 readback{};
@@ -261,24 +296,24 @@ void Graph::compile() {
       mergeBarrier(readback, pass->memoryDependency(slice));
     }
     if (readback.srcStageMask == 0) {
-      VKR_EXEC_ERROR("Graph readback needs a matching buffer write");
+      VULKGRAPH_EXEC_ERROR("Graph readback needs a matching buffer write");
     }
     mergeBarrier(barriers.back(), readback);
   }
 
   barriers_ = std::move(barriers);
-  VKR_EXEC_INFO("Graph compiled: passes={}", passCount);
+  VULKGRAPH_EXEC_INFO("Graph compiled: passes={}", passCount);
   ordered_passes_ = std::move(ordered);
   dependent_passes_ = std::move(dependencies);
   for (const auto &pass : passes_) {
-    pass->configuration_locked_ = true;
+    pass->lockConfiguration(true);
   }
   state_ = State::Compiled;
 }
 
 void Graph::create() {
   if (state_ == State::Created) {
-    VKR_EXEC_ERROR("Graph is already created");
+    VULKGRAPH_EXEC_ERROR("Graph is already created");
   }
   if (state_ == State::Building) {
     compile();
@@ -288,7 +323,34 @@ void Graph::create() {
   try {
     for (const size_t index : ordered_passes_) {
       attempted++;
-      passes_[index]->create();
+      auto &pass = *passes_[index];
+      pass.create();
+      for (auto input = sampled_targets_.lower_bound({index, 0, 0});
+           input != sampled_targets_.end() &&
+           std::get<0>(input->first) == index;
+           ++input) {
+        const auto &[consumer, set, binding] = input->first;
+        const auto &[producer, aspect] = input->second;
+        const auto &source = *passes_[producer];
+        const auto target = source.capability<RenderTargetCapability>();
+        const auto descriptors = pass.capability<DescriptorSetsCapability>();
+        if (!target || !descriptors) {
+          VULKGRAPH_EXEC_ERROR("Sampled target '{}' is unavailable for pass '{}'",
+                         source.name(), pass.name());
+        }
+        for (uint32_t frame = 0; frame < executor_.framesInFlight(); ++frame) {
+          const auto &output = target->get().target(frame);
+          const auto &attachment = aspect == VK_IMAGE_ASPECT_COLOR_BIT
+                                       ? output.color()
+                                       : output.depthStencil();
+          if ((attachment.aspects() & aspect) == 0) {
+            VULKGRAPH_EXEC_ERROR("Pass '{}' lacks the sampled image aspect",
+                           source.name());
+          }
+          descriptors->get().descriptorSets(frame).at(set).texture(binding,
+                                                                   attachment);
+        }
+      }
     }
   } catch (...) {
     while (attempted > 0) {
@@ -309,7 +371,7 @@ void Graph::destroy() noexcept {
   }
 
   for (const auto &pass : passes_) {
-    pass->configuration_locked_ = false;
+    pass->lockConfiguration(false);
   }
   ordered_passes_.clear();
   dependent_passes_.clear();
@@ -319,9 +381,9 @@ void Graph::destroy() noexcept {
 
 void Graph::record() {
   if (state_ != State::Created) {
-    VKR_EXEC_ERROR("Graph executed before create");
+    VULKGRAPH_EXEC_ERROR("Graph executed before create");
   }
-  executor_.ensureRecording("Graph::record");
+  const auto commands = executor_.commandBuffer();
 
   const auto recordBarrier = [this](const VkMemoryBarrier2 &barrier) -> void {
     if (barrier.srcStageMask != 0) {
@@ -331,16 +393,16 @@ void Graph::record() {
                         static_cast<VkAccessFlags>(barrier.dstAccessMask));
     }
   };
-  const auto profiler = executor_.profiler_;
+  const auto profiler = executor_.profiler();
   for (const size_t index : ordered_passes_) {
     recordBarrier(barriers_[index]);
     auto &pass = *passes_[index];
     if (profiler) {
-      profiler->get().beginScope(executor_.commandBuffer(), pass.name());
+      profiler->get().beginScope(commands, pass.name());
     }
     pass.record();
     if (profiler) {
-      profiler->get().endScope(executor_.commandBuffer());
+      profiler->get().endScope(commands);
     }
   }
   recordBarrier(barriers_.back());
@@ -371,7 +433,7 @@ auto Graph::passes() const -> std::vector<std::reference_wrapper<const Pass>> {
 auto Graph::executionOrder() const
     -> std::vector<std::reference_wrapper<const Pass>> {
   if (state_ == State::Building) {
-    VKR_EXEC_ERROR("Compile the graph before inspecting its execution order");
+    VULKGRAPH_EXEC_ERROR("Compile the graph before inspecting its execution order");
   }
 
   std::vector<std::reference_wrapper<const Pass>> result{};
@@ -385,7 +447,7 @@ auto Graph::executionOrder() const
 auto Graph::dependencies(const Pass &pass) const
     -> std::vector<std::reference_wrapper<const Pass>> {
   if (state_ == State::Building) {
-    VKR_EXEC_ERROR("Compile the graph before inspecting its dependencies");
+    VULKGRAPH_EXEC_ERROR("Compile the graph before inspecting its dependencies");
   }
 
   const auto consumer = std::find_if(
@@ -393,7 +455,7 @@ auto Graph::dependencies(const Pass &pass) const
         return std::addressof(*entry) == std::addressof(pass);
       });
   if (consumer == passes_.end()) {
-    VKR_EXEC_ERROR("Pass '{}' does not belong to the graph", pass.name());
+    VULKGRAPH_EXEC_ERROR("Pass '{}' does not belong to the graph", pass.name());
   }
   const size_t consumerIndex = static_cast<size_t>(consumer - passes_.begin());
 
@@ -408,4 +470,4 @@ auto Graph::dependencies(const Pass &pass) const
   return result;
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

@@ -1,4 +1,4 @@
-name: VKR CI
+name: VulkGraph CI
 
 on:
   pull_request:

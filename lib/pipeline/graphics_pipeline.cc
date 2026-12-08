@@ -1,10 +1,10 @@
-#include "vkr/pipeline/graphics_pipeline.hh"
-#include "vkr/logger.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
+#include "vulkgraph/pipeline/graphics_pipeline.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/pipeline/targets/offscreen.hh"
 #include <algorithm>
 #include <vulkan/vulkan_format_traits.hpp>
 
-namespace vkr::pipe {
+namespace vulkgraph::pipe {
 
 auto GraphicsPipelineDesc::rendering(const OffscreenTargetDesc &target)
     -> GraphicsPipelineDesc & {
@@ -33,6 +33,28 @@ GraphicsPipeline::GraphicsPipeline(const core::Device &device)
 
 GraphicsPipeline::~GraphicsPipeline() { destroy(); }
 
+GraphicsPipeline::Version::Version(const core::Device &device,
+                                   const VkPipelineLayoutCreateInfo &layoutInfo,
+                                   VkGraphicsPipelineCreateInfo pipelineInfo,
+                                   std::string_view name)
+    : device_(device) {
+  if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
+                             &layout_) != VK_SUCCESS) {
+    VULKGRAPH_PIPE_ERROR("Failed to create graphics pipeline layout for '{}'", name);
+  }
+
+  pipelineInfo.layout = layout_;
+  if (vkCreateGraphicsPipelines(device_.device(), VK_NULL_HANDLE, 1,
+                                &pipelineInfo, nullptr,
+                                &pipeline_) != VK_SUCCESS) {
+    if (pipeline_ != VK_NULL_HANDLE) {
+      vkDestroyPipeline(device_.device(), pipeline_, nullptr);
+    }
+    vkDestroyPipelineLayout(device_.device(), layout_, nullptr);
+    VULKGRAPH_PIPE_ERROR("Failed to create graphics pipeline '{}'", name);
+  }
+}
+
 GraphicsPipeline::Version::~Version() {
   if (pipeline_ != VK_NULL_HANDLE) {
     vkDestroyPipeline(device_.device(), pipeline_, nullptr);
@@ -51,23 +73,23 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   auto nextDesc = desc;
 
   if (!nextDesc.isValid()) {
-    VKR_PIPE_ERROR("Invalid graphics pipeline descriptor");
+    VULKGRAPH_PIPE_ERROR("Invalid graphics pipeline descriptor");
   }
 
   const auto &input = nextDesc.vertexInput;
   if (!input.isValid()) {
-    VKR_PIPE_ERROR("Vertex input requires unique bindings/locations, valid "
+    VULKGRAPH_PIPE_ERROR("Vertex input requires unique bindings/locations, valid "
                    "rates, and attributes within declared bindings");
   }
   const auto &limits = device_.properties().limits;
   if (input.bindings.size() > limits.maxVertexInputBindings ||
       input.attributes.size() > limits.maxVertexInputAttributes) {
-    VKR_PIPE_ERROR("Vertex input exceeds device binding/attribute limits");
+    VULKGRAPH_PIPE_ERROR("Vertex input exceeds device binding/attribute limits");
   }
   for (const auto &binding : input.bindings) {
     if (binding.binding >= limits.maxVertexInputBindings ||
         binding.stride > limits.maxVertexInputBindingStride) {
-      VKR_PIPE_ERROR("Vertex binding {} has an unsupported index or stride {}",
+      VULKGRAPH_PIPE_ERROR("Vertex binding {} has an unsupported index or stride {}",
                      binding.binding, binding.stride);
     }
   }
@@ -76,13 +98,13 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   for (const auto &attribute : input.attributes) {
     if (attribute.location >= limits.maxVertexInputAttributes ||
         attribute.offset > limits.maxVertexInputAttributeOffset) {
-      VKR_PIPE_ERROR(
+      VULKGRAPH_PIPE_ERROR(
           "Vertex attribute {} exceeds device location/offset limits",
           attribute.location);
     }
     if ((device_.formatProperties(attribute.format).bufferFeatures &
          VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) == 0) {
-      VKR_PIPE_ERROR("Format {} cannot be used for vertex attributes",
+      VULKGRAPH_PIPE_ERROR("Format {} cannot be used for vertex attributes",
                      static_cast<int>(attribute.format));
     }
     const auto format = static_cast<vk::Format>(attribute.format);
@@ -93,7 +115,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
                        return value.binding == attribute.binding;
                      });
     if (bytes == 0 || bytes > binding->stride - attribute.offset) {
-      VKR_PIPE_ERROR("Vertex attribute {} exceeds binding {} stride",
+      VULKGRAPH_PIPE_ERROR("Vertex attribute {} exceeds binding {} stride",
                      attribute.location, attribute.binding);
     }
     const uint32_t span =
@@ -101,14 +123,14 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
             ? 2U
             : 1U;
     if (span > limits.maxVertexInputAttributes - attribute.location) {
-      VKR_PIPE_ERROR("Vertex attribute {} spans beyond the device limit",
+      VULKGRAPH_PIPE_ERROR("Vertex attribute {} spans beyond the device limit",
                      attribute.location);
     }
     for (uint32_t index = 0; index < span; ++index) {
       const auto location = attribute.location + index;
       if (std::find(locations.begin(), locations.end(), location) !=
           locations.end()) {
-        VKR_PIPE_ERROR("Vertex attribute locations overlap at {}", location);
+        VULKGRAPH_PIPE_ERROR("Vertex attribute locations overlap at {}", location);
       }
       locations.push_back(location);
     }
@@ -116,7 +138,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
 
   if (nextDesc.colorFormats.size() > limits.maxColorAttachments ||
       nextDesc.colorFormats.size() != nextDesc.colorBlend.attachments.size()) {
-    VKR_PIPE_ERROR("Graphics pipeline '{}' has incompatible color formats and "
+    VULKGRAPH_PIPE_ERROR("Graphics pipeline '{}' has incompatible color formats and "
                    "blend attachments",
                    nextDesc.name);
   }
@@ -126,7 +148,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
        nextDesc.depthFormat == VK_FORMAT_UNDEFINED) ||
       (nextDesc.depthStencil.stencilTestEnable &&
        nextDesc.stencilFormat == VK_FORMAT_UNDEFINED)) {
-    VKR_PIPE_ERROR("Graphics pipeline '{}' enables depth or stencil without a "
+    VULKGRAPH_PIPE_ERROR("Graphics pipeline '{}' enables depth or stencil without a "
                    "corresponding format",
                    nextDesc.name);
   }
@@ -142,7 +164,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
     module->update(shader.module);
 
     if (!module->valid()) {
-      VKR_PIPE_ERROR("Failed to create shader module for pipeline '{}'",
+      VULKGRAPH_PIPE_ERROR("Failed to create shader module for pipeline '{}'",
                      nextDesc.name);
     }
 
@@ -189,13 +211,6 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
                                        ? nullptr
                                        : nextDesc.layout.pushConstants.data();
 
-  auto next = std::make_shared<Version>(device_);
-  if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
-                             &next->layout_) != VK_SUCCESS) {
-    VKR_PIPE_ERROR("Failed to create graphics pipeline layout for '{}'",
-                   desc.name);
-  }
-
   VkPipelineRenderingCreateInfo rendering{};
   rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
   rendering.viewMask = nextDesc.viewMask;
@@ -221,23 +236,19 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
   pipelineInfo.pDepthStencilState = &depthStencil;
   pipelineInfo.pColorBlendState = &colorBlend;
   pipelineInfo.pDynamicState = &dynamicState;
-  pipelineInfo.layout = next->layout_;
   pipelineInfo.basePipelineHandle = nextDesc.basePipeline;
   pipelineInfo.basePipelineIndex = nextDesc.basePipelineIndex;
 
-  if (vkCreateGraphicsPipelines(device_.device(), VK_NULL_HANDLE, 1,
-                                &pipelineInfo, nullptr,
-                                &next->pipeline_) != VK_SUCCESS) {
-    VKR_PIPE_ERROR("Failed to create graphics pipeline '{}'", desc.name);
-  }
+  auto next = std::make_shared<Version>(device_, layoutInfo, pipelineInfo,
+                                        nextDesc.name);
 
   shader_modules_ = std::move(nextShaderModules);
   desc_ = std::move(nextDesc);
   version_ = std::move(next);
   ++revision_;
 
-  VKR_PIPE_DEBUG("Graphics pipeline '{}' created", desc_.name);
+  VULKGRAPH_PIPE_DEBUG("Graphics pipeline '{}' created", desc_.name);
   return true;
 }
 
-} // namespace vkr::pipe
+} // namespace vulkgraph::pipe

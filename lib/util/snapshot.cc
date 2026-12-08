@@ -1,8 +1,8 @@
-#include "vkr/util/snapshot.hh"
-#include "vkr/logger.hh"
-#include "vkr/util/toml.hh"
+#include "vulkgraph/util/snapshot.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/util/toml.hh"
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 auto Snapshot::load(const std::filesystem::path &path) -> bool {
   const auto data = loadTomlFile(path);
@@ -10,7 +10,7 @@ auto Snapshot::load(const std::filesystem::path &path) -> bool {
     return false;
   }
   if (!fromToml(*data)) {
-    VKR_UTIL_WARN("Invalid snapshot data: {}", path.string());
+    VULKGRAPH_UTIL_WARN("Invalid snapshot data: {}", path.string());
     return false;
   }
   return true;
@@ -20,4 +20,4 @@ auto Snapshot::save(const std::filesystem::path &path) const -> bool {
   return saveTomlFile(path, toToml());
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

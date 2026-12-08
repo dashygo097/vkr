@@ -1,20 +1,20 @@
-#include "vkr/util/input_tracer.hh"
+#include "vulkgraph/util/input_tracer.hh"
 #include <algorithm>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
 std::unordered_map<core::NativeWindow *, InputTracer *> InputTracer::tracers_{};
 #endif
 
 InputTracer::InputTracer(core::NativeWindow *window) : window_(window) {
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
   if (window_) {
     glfwGetCursorPos(window_, &cursor_position_.x, &cursor_position_.y);
     previous_cursor_position_ = cursor_position_;
   }
 
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
   update();
   previous_cursor_position_ = cursor_position_;
   cursor_delta_ = {};
@@ -29,7 +29,7 @@ void InputTracer::installCallbacks() {
     return;
   }
 
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
   tracers_[window_] = this;
   previous_key_callback_ = glfwSetKeyCallback(window_, keyCallback);
   previous_char_callback_ = glfwSetCharCallback(window_, charCallback);
@@ -38,7 +38,7 @@ void InputTracer::installCallbacks() {
   previous_mouse_button_callback_ =
       glfwSetMouseButtonCallback(window_, mouseButtonCallback);
   previous_scroll_callback_ = glfwSetScrollCallback(window_, scrollCallback);
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
   event_handler_ = core::Window::observeEvents(
       *window_,
       [this](const SDL_Event &event) -> void { processEvent(event); });
@@ -72,14 +72,14 @@ void InputTracer::update() {
     return;
   }
 
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
   if (!callbacks_installed_ && SDL_GetMouseFocus() == window_) {
     float x = 0;
     float y = 0;
     SDL_GetMouseState(&x, &y);
     handleCursorPosition(x, y);
   }
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
   glfwGetCursorPos(window_, &cursor_position_.x, &cursor_position_.y);
 #endif
   cursor_delta_.x = cursor_position_.x - previous_cursor_position_.x;
@@ -92,7 +92,7 @@ auto InputTracer::isKeyDown(int key) const noexcept -> bool {
   }
 
   if (window_) {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
     if (callbacks_installed_) {
       return keys_[static_cast<size_t>(key)];
     }
@@ -100,7 +100,7 @@ auto InputTracer::isKeyDown(int key) const noexcept -> bool {
     const bool *state = SDL_GetKeyboardState(&count);
     return SDL_GetKeyboardFocus() == window_ && state && key < count &&
            state[key];
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     return glfwGetKey(window_, key) == GLFW_PRESS;
 #endif
   }
@@ -132,13 +132,13 @@ auto InputTracer::isMouseButtonDown(int button) const noexcept -> bool {
   }
 
   if (window_) {
-#ifdef VKR_WINDOW_BACKEND_SDL3
+#ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
     if (callbacks_installed_) {
       return mouse_buttons_[static_cast<size_t>(button)];
     }
     return SDL_GetMouseFocus() == window_ &&
            (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MASK(button));
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     return glfwGetMouseButton(window_, button) == GLFW_PRESS;
 #endif
   }
@@ -194,14 +194,14 @@ void InputTracer::restoreCallbacks() {
     return;
   }
 
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
   glfwSetKeyCallback(window_, previous_key_callback_);
   glfwSetCharCallback(window_, previous_char_callback_);
   glfwSetCursorPosCallback(window_, previous_cursor_position_callback_);
   glfwSetMouseButtonCallback(window_, previous_mouse_button_callback_);
   glfwSetScrollCallback(window_, previous_scroll_callback_);
   tracers_.erase(window_);
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
   event_handler_.reset();
 #endif
   callbacks_installed_ = false;
@@ -212,14 +212,14 @@ auto InputTracer::validKey(int key) noexcept -> bool {
 }
 
 auto InputTracer::validMouseButton(int button) noexcept -> bool {
-#ifdef VKR_WINDOW_BACKEND_GLFW
+#ifdef VULKGRAPH_WINDOW_BACKEND_GLFW
   return button >= 0 && static_cast<size_t>(button) < MouseButtonCount;
 #else
   return button > 0 && static_cast<size_t>(button) < MouseButtonCount;
 #endif
 }
 
-#ifdef VKR_WINDOW_BACKEND_ANDROID
+#ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
 void InputTracer::processEvent(const AInputEvent &event) {
   switch (AInputEvent_getType(&event)) {
   case AINPUT_EVENT_TYPE_KEY: {
@@ -258,7 +258,7 @@ void InputTracer::processEvent(const AInputEvent &event) {
   }
   }
 }
-#elif defined(VKR_WINDOW_BACKEND_SDL3)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_SDL3)
 void InputTracer::processEvent(const SDL_Event &event) {
   switch (event.type) {
   case SDL_EVENT_KEY_DOWN:
@@ -292,7 +292,7 @@ void InputTracer::processEvent(const SDL_Event &event) {
     break;
   }
 }
-#elif defined(VKR_WINDOW_BACKEND_GLFW)
+#elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
 auto InputTracer::tracer(core::NativeWindow *window) noexcept -> InputTracer * {
   const auto it = tracers_.find(window);
   if (it == tracers_.end()) {
@@ -372,4 +372,4 @@ void InputTracer::scrollCallback(GLFWwindow *window, double xOffset,
 }
 #endif
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

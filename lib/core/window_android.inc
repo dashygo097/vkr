@@ -1,9 +1,9 @@
 #include <android/native_window.h>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 auto Window::create(const WindowDesc &) -> NativeWindow & {
-  VKR_CORE_ERROR("The Android window backend requires a host window");
+  VULKGRAPH_CORE_ERROR("The Android window backend requires a host window");
 }
 
 void Window::destroy(NativeWindow &) noexcept {}
@@ -26,7 +26,7 @@ void Window::requestClose() { close_requested_ = true; }
 void Window::pollEvents() { (void)refresh(); }
 
 void Window::waitEvents() {
-  VKR_CORE_ERROR("The Android native window has no drawable surface");
+  VULKGRAPH_CORE_ERROR("The Android native window has no drawable surface");
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

@@ -35,9 +35,9 @@ else()
   endif()
 endif()
 
-target_compile_definitions(check_surface_support PRIVATE VKR_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
+target_compile_definitions(check_surface_support PRIVATE VULKGRAPH_WINDOW_BACKEND_${WINDOW_BACKEND}=1)
 
-target_link_libraries(check_surface_support PRIVATE Vulkan::Headers Vulkan::Vulkan ${VKR_WINDOW_LIBRARY})
+target_link_libraries(check_surface_support PRIVATE Vulkan::Headers Vulkan::Vulkan ${VULKGRAPH_WINDOW_LIBRARY})
 
 file(GLOB_RECURSE SOURCE_FILES *.c *.cc *.cpp)
 

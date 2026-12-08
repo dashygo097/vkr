@@ -1,4 +1,4 @@
-add_vk_app(skybox
+add_vulkgraph_app(skybox
   SOURCES
     main.cpp
   ASSET_DIR 

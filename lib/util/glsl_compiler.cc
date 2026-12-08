@@ -1,8 +1,8 @@
-#include "vkr/logger.hh"
-#include "vkr/util/compiler.hh"
-#include "vkr/util/io.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/util/compiler.hh"
+#include "vulkgraph/util/io.hh"
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 auto ShaderCompiler::compileGlsl(const GlslCompileDesc &desc)
     -> ShaderCompileResult {
@@ -34,7 +34,7 @@ auto ShaderCompiler::compileGlsl(const GlslCompileDesc &desc)
     options.SetWarningsAsErrors();
   }
 
-  VKR_UTIL_DEBUG("Compiling shader: {}", desc.label);
+  VULKGRAPH_UTIL_DEBUG("Compiling shader: {}", desc.label);
 
   auto compiled = compiler.CompileGlslToSpv(
       source, desc.stage, desc.label.c_str(), desc.entryPoint.c_str(), options);
@@ -58,4 +58,4 @@ auto ShaderCompiler::loadSource(const GlslCompileDesc &desc) -> std::string {
   return fread_string(desc.path);
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

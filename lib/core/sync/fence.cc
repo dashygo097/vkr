@@ -1,8 +1,8 @@
-#include "vkr/core/sync/fence.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/core/sync/fence.hh"
+#include "vulkgraph/logger.hh"
 #include <utility>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 Fence::Fence(const Device &device, bool signaled) : device_(device) {
   VkFenceCreateInfo createInfo{};
@@ -11,7 +11,7 @@ Fence::Fence(const Device &device, bool signaled) : device_(device) {
 
   if (vkCreateFence(device_.device(), &createInfo, nullptr, &vk_fence_) !=
       VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to create fence");
+    VULKGRAPH_CORE_ERROR("Failed to create fence");
   }
 }
 
@@ -30,19 +30,19 @@ auto Fence::isSignaled() const -> bool {
     return false;
   }
 
-  VKR_CORE_ERROR("Failed to query fence status");
+  VULKGRAPH_CORE_ERROR("Failed to query fence status");
 }
 
 void Fence::wait(uint64_t timeout) const {
   if (vkWaitForFences(device_.device(), 1, &vk_fence_, VK_TRUE, timeout) !=
       VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to wait for fence");
+    VULKGRAPH_CORE_ERROR("Failed to wait for fence");
   }
 }
 
 void Fence::reset() const {
   if (vkResetFences(device_.device(), 1, &vk_fence_) != VK_SUCCESS) {
-    VKR_CORE_ERROR("Failed to reset fence");
+    VULKGRAPH_CORE_ERROR("Failed to reset fence");
   }
 }
 
@@ -53,4 +53,4 @@ void Fence::destroy() noexcept {
   }
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

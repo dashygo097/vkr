@@ -1,9 +1,9 @@
-#include "vkr/ui/components/logging_panel.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/ui/components/logging_panel.hh"
+#include "vulkgraph/logger.hh"
 #include <algorithm>
 #include <array>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 namespace {
 
@@ -42,7 +42,7 @@ void LoggingPanel::render() {
   constexpr std::array levels{"Trace and up", "Debug and up",
                               "Info and up",  "Warnings and up",
                               "Error and up", "Critical only"};
-  auto &sink = vkr::Logger::getUiSink();
+  auto &sink = vulkgraph::Logger::getUiSink();
   const float panelWidth = ImGui::GetContentRegionAvail().x;
   const float fontSize = ImGui::GetFontSize();
 
@@ -120,4 +120,4 @@ void LoggingPanel::render() {
   ImGui::EndChild();
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

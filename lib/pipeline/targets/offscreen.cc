@@ -1,7 +1,7 @@
-#include "vkr/pipeline/targets/offscreen.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/pipeline/targets/offscreen.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::pipe {
+namespace vulkgraph::pipe {
 
 auto OffscreenTargetDesc::isValid() const noexcept -> bool {
   if ((!color && !depthStencil) ||
@@ -42,7 +42,7 @@ auto OffscreenTargetDesc::shadowMap(VkExtent2D extent, VkFormat format)
 
 void OffscreenTarget::update(const OffscreenTargetDesc &desc) {
   if (!desc.isValid()) {
-    VKR_PIPE_ERROR(
+    VULKGRAPH_PIPE_ERROR(
         "OffscreenTarget requires valid attachments with matching extents");
   }
 
@@ -68,16 +68,16 @@ void OffscreenTarget::destroy() noexcept {
 
 auto OffscreenTarget::color() const -> const Attachment & {
   if (!color_) {
-    VKR_PIPE_ERROR("OffscreenTarget has no color attachment");
+    VULKGRAPH_PIPE_ERROR("OffscreenTarget has no color attachment");
   }
   return *color_;
 }
 
 auto OffscreenTarget::depthStencil() const -> const Attachment & {
   if (!depth_stencil_) {
-    VKR_PIPE_ERROR("OffscreenTarget has no depth/stencil attachment");
+    VULKGRAPH_PIPE_ERROR("OffscreenTarget has no depth/stencil attachment");
   }
   return *depth_stencil_;
 }
 
-} // namespace vkr::pipe
+} // namespace vulkgraph::pipe

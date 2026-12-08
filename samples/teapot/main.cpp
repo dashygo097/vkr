@@ -1,12 +1,12 @@
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <vkr.hh>
 #include <vulkan/vulkan.h>
+#include <vulkgraph.hh>
 
-using namespace vkr::exec;
-using namespace vkr::res;
-using namespace vkr::scene;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
+using namespace vulkgraph::scene;
 
 namespace {
 
@@ -44,9 +44,14 @@ private:
         .noCull();
 
     auto &rasterPass = graph().raster("raster", desc);
-    rasterPass.mesh(scene().mesh("teapot"))
-        .uniform(0, 0, scene().uniformBuffer("default"))
-        .texture(1, 0, scene().texture("teapot_texture"));
+    rasterPass.mesh(scene().mesh("teapot"));
+
+    const auto &rasterUniforms = scene().uniformBuffer("default");
+    for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
+      auto &sets = rasterPass.descriptorSets(frame);
+      sets[0].uniform(0, rasterUniforms[frame]);
+      sets[1].texture(0, scene().texture("teapot_texture"));
+    }
 
     auto postDesc = FullscreenPassDesc::postProcess(
         "postprocess", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
@@ -58,14 +63,14 @@ private:
             resolve("shaders/postprocess/postprocess.frag")));
 
     auto &postProcessPass = graph().fullscreen("postprocess", postDesc);
-    postProcessPass.sample(rasterPass, 1, 0);
+    graph().sample(postProcessPass, rasterPass, 1, 0);
     present(postProcessPass);
   }
 
   void onDraw() override {
     const uint32_t frameIndex = executor().frameSlot();
     const auto &viewport = ui().viewport();
-    camera().aspect(ui().layoutMode() == vkr::ui::LayoutMode::Standard &&
+    camera().aspect(ui().layoutMode() == vulkgraph::ui::LayoutMode::Standard &&
                             viewport.height > 0.0f
                         ? viewport.width / viewport.height
                         : window().ratio());
@@ -89,4 +94,4 @@ private:
   }
 };
 
-VKR_APP_RUN(TeapotApp)
+VULKGRAPH_APP_RUN(TeapotApp)

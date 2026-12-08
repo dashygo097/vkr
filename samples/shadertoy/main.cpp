@@ -1,17 +1,16 @@
 #include <cstdint>
 #include <ctime>
+#include <functional>
 #include <glm/glm.hpp>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <vkr.hh>
 #include <vulkan/vulkan.h>
+#include <vulkgraph.hh>
 
-using namespace vkr::exec;
-using namespace vkr::res;
-using namespace vkr::scene;
-using namespace vkr::pipe;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
+using namespace vulkgraph::scene;
 
 namespace {
 
@@ -31,9 +30,7 @@ struct UniformBufferShaderToyObject {
 
 class ShaderToyApp : public RenderApplication {
 private:
-  static constexpr uint32_t kShaderToyChannelCount = 4;
   static constexpr std::string_view kShaderToyUniformName{"shadertoy"};
-  static constexpr std::string_view kFallbackTextureName{"shadertoy.black"};
 
   uint64_t shadertoy_pipeline_revision_{0};
   uint64_t shadertoy_frame_offset_{0};
@@ -44,83 +41,28 @@ private:
   glm::vec4 shadertoyMouse() const {
     const auto mousePosition = viewportMousePosition();
     const bool mouseDown =
-        inputTracer().isMouseButtonDown(vkr::util::mouseButton::left);
+        inputTracer().isMouseButtonDown(vulkgraph::util::mouseButton::left);
 
     return {mousePosition.x, mousePosition.y,
             mouseDown ? mousePosition.x : 0.0f,
             mouseDown ? mousePosition.y : 0.0f};
   }
 
-  [[nodiscard]] static auto hasChannel(const std::vector<uint32_t> &channels,
-                                       uint32_t channel) -> bool {
-    for (uint32_t existing : channels) {
-      if (existing == channel) {
-        return true;
-      }
+  [[nodiscard]] auto fullscreenDesc(const std::string &name,
+                                    const std::string &fragmentShader,
+                                    uint32_t channels) -> FullscreenPassDesc {
+    auto desc = FullscreenPassDesc::postProcess(name, swapchain().extent2D(),
+                                                VK_FORMAT_R16G16B16A16_SFLOAT);
+    desc.uniform(0, 0);
+    for (uint32_t channel = 0; channel < channels; ++channel) {
+      desc.texture(0, channel + 1);
     }
-
-    return false;
-  }
-
-  [[nodiscard]] static auto
-  fallbackChannels(std::optional<uint32_t> historyChannel,
-                   const std::vector<uint32_t> &sourceChannels)
-      -> std::vector<uint32_t> {
-    std::vector<uint32_t> channels{};
-    channels.reserve(4);
-
-    for (uint32_t channel = 0; channel < kShaderToyChannelCount; ++channel) {
-      if (historyChannel && *historyChannel == channel) {
-        continue;
-      }
-
-      if (hasChannel(sourceChannels, channel)) {
-        continue;
-      }
-
-      channels.push_back(channel);
-    }
-
-    return channels;
-  }
-
-  [[nodiscard]] auto shadertoyPipeline(const std::string &name,
-                                       const std::string &fragmentShader) const
-      -> GraphicsPipelineDesc {
-    auto pipeline = GraphicsPipelineDesc::fullscreen(name);
-    pipeline
+    desc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/shadertoy/shadertoy.vert")))
         .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
             resolve("shaders/shadertoy/" + fragmentShader)));
-    return pipeline;
-  }
-
-  [[nodiscard]] auto feedbackDesc(const std::string &name,
-                                  const std::string &fragmentShader)
-      -> FeedbackFullscreenPassDesc {
-    auto desc = FeedbackFullscreenPassDesc::feedback(
-        name, swapchain().extent2D(), VK_FORMAT_R16G16B16A16_SFLOAT);
-    desc.uniform(0, 0).texture(0, 1).texture(0, 2).texture(0, 3).texture(0, 4);
-    desc.pipeline = shadertoyPipeline(name, fragmentShader);
     return desc;
-  }
-
-  [[nodiscard]] auto imageDesc() -> FullscreenPassDesc {
-    auto desc = FullscreenPassDesc::postProcess("shadertoy.image",
-                                                swapchain().extent2D(),
-                                                VK_FORMAT_R16G16B16A16_SFLOAT);
-    desc.uniform(0, 0).texture(0, 1).texture(0, 2).texture(0, 3).texture(0, 4);
-    desc.pipeline = shadertoyPipeline("shadertoy.image", "image.frag");
-    return desc;
-  }
-
-  void bindChannels(PipelinePass &pass, std::optional<uint32_t> historyChannel,
-                    const std::vector<uint32_t> &sourceChannels) {
-    pass.uniform(0, 0, scene().uniformBuffer(kShaderToyUniformName));
-    for (uint32_t channel : fallbackChannels(historyChannel, sourceChannels)) {
-      pass.texture(0, 1U + channel, scene().texture(kFallbackTextureName));
-    }
   }
 
   [[nodiscard]] auto viewportMousePosition() const -> glm::vec2 {
@@ -142,7 +84,7 @@ private:
   }
 
   [[nodiscard]] auto isViewportMouseActive() const -> bool {
-    if (ui().layoutMode() == vkr::ui::LayoutMode::FullScreen) {
+    if (ui().layoutMode() == vulkgraph::ui::LayoutMode::FullScreen) {
       return true;
     }
 
@@ -155,7 +97,7 @@ private:
     uint64_t hash = 1469598103934665603ULL;
 
     for (const auto &capability : shader_pipelines_) {
-      auto pipeline = capability.get().editablePipeline();
+      auto pipeline = capability.get().pipeline();
       if (!pipeline) {
         continue;
       }
@@ -170,52 +112,45 @@ private:
   void createResources() override {
     scene().createUniformBuffer<UniformBufferShaderToyObject>(
         std::string(kShaderToyUniformName), {});
-    scene().createTexture(
-        std::string(kFallbackTextureName),
-        Texture2DDesc::sampled2D(1, 1, VK_FORMAT_R8G8B8A8_UNORM));
   }
 
   void buildGraph() override {
     shader_pipelines_.clear();
-    auto &bufferA = graph().feedback(
-        "buffer.a", feedbackDesc("shadertoy.buffer.a", "buffer_a.frag"));
-    bufferA.history(0, 1);
+    auto &bufferA = graph().fullscreen(
+        "buffer.a", fullscreenDesc("shadertoy.buffer.a", "buffer_a.frag", 0));
 
-    auto &bufferB = graph().feedback(
-        "buffer.b", feedbackDesc("shadertoy.buffer.b", "buffer_b.frag"));
-    bufferB.history(0, 2).sample(bufferA, 0, 1);
+    auto &bufferB = graph().fullscreen(
+        "buffer.b", fullscreenDesc("shadertoy.buffer.b", "buffer_b.frag", 1));
 
-    auto &bufferC = graph().feedback(
-        "buffer.c", feedbackDesc("shadertoy.buffer.c", "buffer_c.frag"));
-    bufferC.history(0, 3).sample(bufferA, 0, 1).sample(bufferB, 0, 2);
+    auto &bufferC = graph().fullscreen(
+        "buffer.c", fullscreenDesc("shadertoy.buffer.c", "buffer_c.frag", 2));
+    auto &bufferD = graph().fullscreen(
+        "buffer.d", fullscreenDesc("shadertoy.buffer.d", "buffer_d.frag", 3));
+    auto &imagePass = graph().fullscreen(
+        "image", fullscreenDesc("shadertoy.image", "image.frag", 4));
 
-    auto &bufferD = graph().feedback(
-        "buffer.d", feedbackDesc("shadertoy.buffer.d", "buffer_d.frag"));
-    bufferD.history(0, 4)
-        .sample(bufferA, 0, 1)
-        .sample(bufferB, 0, 2)
-        .sample(bufferC, 0, 3);
+    graph()
+        .sample(bufferB, bufferA, 0, 1)
+        .sample(bufferC, bufferA, 0, 1)
+        .sample(bufferC, bufferB, 0, 2)
+        .sample(bufferD, bufferA, 0, 1)
+        .sample(bufferD, bufferB, 0, 2)
+        .sample(bufferD, bufferC, 0, 3)
+        .sample(imagePass, bufferA, 0, 1)
+        .sample(imagePass, bufferB, 0, 2)
+        .sample(imagePass, bufferC, 0, 3)
+        .sample(imagePass, bufferD, 0, 4);
 
-    auto &imagePass = graph().fullscreen("image", imageDesc());
-    imagePass.sample(bufferA, 0, 1)
-        .sample(bufferB, 0, 2)
-        .sample(bufferC, 0, 3)
-        .sample(bufferD, 0, 4);
-
-    bindChannels(bufferA, 0, {});
-    bindChannels(bufferB, 1, {0});
-    bindChannels(bufferC, 2, {0, 1});
-    bindChannels(bufferD, 3, {0, 1, 2});
-    bindChannels(imagePass, std::nullopt, {0, 1, 2, 3});
-
-    present(imagePass);
-    for (const auto &pass : graph().passes()) {
-      const auto capability =
-          pass.get().capability<GraphicsPipelineCapability>();
-      if (capability) {
-        shader_pipelines_.emplace_back(capability->get());
+    auto &uniforms = scene().uniformBuffer(kShaderToyUniformName);
+    for (auto entry : {std::ref(bufferA), std::ref(bufferB), std::ref(bufferC),
+                       std::ref(bufferD), std::ref(imagePass)}) {
+      auto &pass = entry.get();
+      for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
+        pass.descriptorSets(frame).front().uniform(0, uniforms[frame]);
       }
+      shader_pipelines_.emplace_back(pass);
     }
+    present(imagePass);
   }
 
   void onDraw() override {
@@ -280,4 +215,4 @@ private:
   }
 };
 
-VKR_APP_RUN(ShaderToyApp)
+VULKGRAPH_APP_RUN(ShaderToyApp)

@@ -1,19 +1,19 @@
-#include "vkr/util/toml.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/util/toml.hh"
+#include "vulkgraph/logger.hh"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <string>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 
 auto loadTomlFile(const std::filesystem::path &path)
     -> std::optional<toml::table> {
   try {
     return toml::parse_file(path.string());
   } catch (const toml::parse_error &error) {
-    VKR_UTIL_WARN("Failed to parse TOML file '{}': {}", path.string(),
+    VULKGRAPH_UTIL_WARN("Failed to parse TOML file '{}': {}", path.string(),
                   error.description());
     return std::nullopt;
   }
@@ -31,7 +31,7 @@ auto saveTomlFile(const std::filesystem::path &path, const toml::table &data)
 
   std::error_code error;
   if (!std::filesystem::create_directory(staging, error)) {
-    VKR_UTIL_WARN("Failed to create staging directory for TOML file '{}': {}",
+    VULKGRAPH_UTIL_WARN("Failed to create staging directory for TOML file '{}': {}",
                   path.string(), error ? error.message() : "directory exists");
     return false;
   }
@@ -47,7 +47,7 @@ auto saveTomlFile(const std::filesystem::path &path, const toml::table &data)
   }
 
   if (!saved) {
-    VKR_UTIL_WARN("Failed to save TOML file '{}': {}", path.string(),
+    VULKGRAPH_UTIL_WARN("Failed to save TOML file '{}': {}", path.string(),
                   error ? error.message() : "write failed");
   }
 
@@ -57,4 +57,4 @@ auto saveTomlFile(const std::filesystem::path &path, const toml::table &data)
   return saved;
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

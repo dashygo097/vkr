@@ -1,11 +1,11 @@
-#include "vkr/ui/components/fps_panel.hh"
+#include "vulkgraph/ui/components/fps_panel.hh"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <imgui.h>
 #include <numeric>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 namespace {
 
 constexpr float defaultTargetFps = 60.0f;
@@ -298,4 +298,4 @@ void FPSPanel::render() {
   renderHistory(budget, ceiling);
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

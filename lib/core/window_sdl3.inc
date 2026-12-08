@@ -1,13 +1,13 @@
 #include <SDL3/SDL.h>
 #include <utility>
 
-namespace vkr::core {
+namespace vulkgraph::core {
 
 std::unordered_map<NativeWindow *, Window *> Window::windows_{};
 
 auto Window::create(const WindowDesc &desc) -> NativeWindow & {
   if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-    VKR_CORE_ERROR("Failed to initialize SDL video: {}", SDL_GetError());
+    VULKGRAPH_CORE_ERROR("Failed to initialize SDL video: {}", SDL_GetError());
   }
 
   SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -19,7 +19,7 @@ auto Window::create(const WindowDesc &desc) -> NativeWindow & {
                                   static_cast<int>(desc.height), flags);
   if (!window) {
     try {
-      VKR_CORE_ERROR("Failed to create SDL window: {}", SDL_GetError());
+      VULKGRAPH_CORE_ERROR("Failed to create SDL window: {}", SDL_GetError());
     } catch (...) {
       SDL_QuitSubSystem(SDL_INIT_VIDEO);
       throw;
@@ -36,7 +36,7 @@ void Window::destroy(NativeWindow &window) noexcept {
 void Window::resize(NativeWindow &window, const WindowSnapshot &size) {
   if (!SDL_SetWindowSize(&window, static_cast<int>(size.width),
                         static_cast<int>(size.height))) {
-    VKR_CORE_WARN("Failed to restore SDL window size: {}", SDL_GetError());
+    VULKGRAPH_CORE_WARN("Failed to restore SDL window size: {}", SDL_GetError());
   }
 }
 
@@ -45,7 +45,7 @@ void Window::readSize(NativeWindow &window, uint32_t &width, uint32_t &height) {
   int h = 0;
   if ((SDL_GetWindowFlags(&window) & SDL_WINDOW_MINIMIZED) == 0 &&
       !SDL_GetWindowSizeInPixels(&window, &w, &h)) {
-    VKR_CORE_ERROR("Failed to query SDL framebuffer size: {}", SDL_GetError());
+    VULKGRAPH_CORE_ERROR("Failed to query SDL framebuffer size: {}", SDL_GetError());
   }
   width = static_cast<uint32_t>(std::max(w, 0));
   height = static_cast<uint32_t>(std::max(h, 0));
@@ -58,7 +58,7 @@ auto Window::snapshot() const -> WindowSnapshot {
   int width = 0;
   int height = 0;
   if (!SDL_GetWindowSize(&nativeWindow(), &width, &height)) {
-    VKR_CORE_ERROR("Failed to query SDL window size: {}", SDL_GetError());
+    VULKGRAPH_CORE_ERROR("Failed to query SDL window size: {}", SDL_GetError());
   }
   return {static_cast<uint32_t>(std::max(width, 0)),
           static_cast<uint32_t>(std::max(height, 0))};
@@ -80,7 +80,7 @@ void Window::pollEvents() {
 void Window::waitEvents() {
   SDL_Event event;
   if (!SDL_WaitEvent(&event)) {
-    VKR_CORE_ERROR("Failed while waiting for SDL events: {}", SDL_GetError());
+    VULKGRAPH_CORE_ERROR("Failed while waiting for SDL events: {}", SDL_GetError());
   }
   dispatchEvent(event);
 }
@@ -161,4 +161,4 @@ void Window::dispatchEvent(const SDL_Event &event) {
   notify(window);
 }
 
-} // namespace vkr::core
+} // namespace vulkgraph::core

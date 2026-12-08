@@ -1,12 +1,12 @@
-#include "vkr/util/obj_loader.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/util/obj_loader.hh"
+#include "vulkgraph/logger.hh"
 #include <array>
 #include <functional>
 #include <limits>
 #include <tiny_obj_loader.h>
 #include <unordered_map>
 
-namespace vkr::util {
+namespace vulkgraph::util {
 namespace {
 
 struct IndexHash {
@@ -27,11 +27,11 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
   config.mtl_search_path = path.parent_path().string();
   tinyobj::ObjReader reader;
   if (!reader.ParseFromFile(path.string(), config)) {
-    VKR_UTIL_ERROR("Failed to load OBJ '{}': {}", path.string(),
+    VULKGRAPH_UTIL_ERROR("Failed to load OBJ '{}': {}", path.string(),
                    reader.Error());
   }
   if (!reader.Warning().empty()) {
-    VKR_UTIL_WARN("OBJ '{}': {}", path.string(), reader.Warning());
+    VULKGRAPH_UTIL_WARN("OBJ '{}': {}", path.string(), reader.Warning());
   }
 
   const auto &attrib = reader.GetAttrib();
@@ -47,12 +47,12 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
         continue;
       }
       if (result.vertices.size() > std::numeric_limits<uint16_t>::max()) {
-        VKR_UTIL_ERROR("OBJ '{}' exceeds the 16-bit index capacity",
+        VULKGRAPH_UTIL_ERROR("OBJ '{}' exceeds the 16-bit index capacity",
                        path.string());
       }
       if (index.vertex_index < 0 || static_cast<size_t>(index.vertex_index) >=
                                         attrib.vertices.size() / 3) {
-        VKR_UTIL_ERROR("OBJ '{}' contains an invalid position index",
+        VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid position index",
                        path.string());
       }
 
@@ -67,7 +67,7 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
       if (index.normal_index >= 0) {
         const auto normal = static_cast<size_t>(index.normal_index);
         if (normal >= attrib.normals.size() / 3) {
-          VKR_UTIL_ERROR("OBJ '{}' contains an invalid normal index",
+          VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid normal index",
                          path.string());
         }
         vertex.normal = {attrib.normals[normal * 3],
@@ -77,7 +77,7 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
       if (index.texcoord_index >= 0) {
         const auto uv = static_cast<size_t>(index.texcoord_index);
         if (uv >= attrib.texcoords.size() / 2) {
-          VKR_UTIL_ERROR("OBJ '{}' contains an invalid UV index",
+          VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid UV index",
                          path.string());
         }
         vertex.texCoord = {attrib.texcoords[uv * 2],
@@ -90,11 +90,11 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
     }
   }
   if (result.vertices.empty() || result.indices.empty()) {
-    VKR_UTIL_ERROR("OBJ '{}' contains no triangles", path.string());
+    VULKGRAPH_UTIL_ERROR("OBJ '{}' contains no triangles", path.string());
   }
-  VKR_UTIL_DEBUG("Loaded OBJ '{}': {} vertices, {} indices", path.string(),
+  VULKGRAPH_UTIL_DEBUG("Loaded OBJ '{}': {} vertices, {} indices", path.string(),
                  result.vertices.size(), result.indices.size());
   return result;
 }
 
-} // namespace vkr::util
+} // namespace vulkgraph::util

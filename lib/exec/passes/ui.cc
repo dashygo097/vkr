@@ -1,76 +1,85 @@
-#include "vkr/exec/passes/ui.hh"
-#include "vkr/exec/capability.hh"
-#include "vkr/exec/executor.hh"
-#include "vkr/exec/presentation.hh"
-#include "vkr/logger.hh"
-#include "vkr/pipeline/targets/offscreen.hh"
-#include "vkr/ui/ui.hh"
+#include "vulkgraph/exec/passes/ui.hh"
+#include "vulkgraph/exec/executor.hh"
+#include "vulkgraph/exec/presentation.hh"
+#include "vulkgraph/logger.hh"
+#include "vulkgraph/ui/ui.hh"
+#include <utility>
 
-namespace vkr::exec {
+namespace vulkgraph::exec {
 
-UiPass::UiPass(Executor &executor, const Presentation &presentation,
-               const core::Device &device, const Pass &source, ui::UI &ui)
-    : executor_(executor), presentation_(presentation), device_(device),
-      source_(source), ui_(ui), target_(device, presentation.swapchain()),
-      viewport_layout_(device), descriptor_pool_(device) {}
+UiPass::UiPass(std::string name, Executor &executor,
+               const core::Device &device, const Presentation &presentation,
+               ui::UI &ui)
+    : Pass(std::move(name)), executor_(executor), presentation_(presentation),
+      ui_(ui), target_(device, presentation.swapchain()),
+      descriptor_pool_(device) {}
 
 UiPass::~UiPass() { destroy(); }
 
-auto UiPass::dependencies() const
-    -> std::vector<std::reference_wrapper<const Pass>> {
-  return {source_};
+void UiPass::update(const UiPassDesc &desc) {
+  ensureConfigurable();
+  if (created_) {
+    VULKGRAPH_EXEC_ERROR("UiPass '{}' must be destroyed before updating its "
+                   "configuration",
+                   name());
+  }
+
+  pipe::DescriptorSetDesc layout;
+  layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
+  const auto frames = executor_.framesInFlight();
+  descriptor_sets_.clear();
+  descriptor_pool_.update(pipe::DescriptorPoolDesc::sets({layout}, frames));
+  auto sets = descriptor_pool_.allocate(layout, frames);
+  std::vector<std::vector<pipe::DescriptorSet>> descriptors(frames);
+  for (uint32_t frame = 0; frame < frames; ++frame) {
+    descriptors[frame].push_back(std::move(sets[frame]));
+  }
+  descriptor_sets_ = std::move(descriptors);
+  desc_ = desc;
 }
 
 void UiPass::create() {
-  destroy();
-
-  const auto source = source_.capability<RenderTargetCapability>();
-  if (!source) {
-    VKR_EXEC_ERROR("UiPass '{}' source '{}' has no render target", name(),
-                   source_.name());
+  if (descriptor_sets_.empty()) {
+    VULKGRAPH_EXEC_ERROR("UiPass '{}' must be configured before create", name());
   }
 
-  target_.update({});
-  pipe::DescriptorSetLayoutDesc layout;
-  layout.texture(0, VK_SHADER_STAGE_FRAGMENT_BIT);
-  viewport_layout_.update(layout);
-
-  const auto frames = executor_.framesInFlight();
-  descriptor_pool_.update(pipe::DescriptorPoolDesc::sets(layout, frames));
-
-  viewport_sets_.reserve(frames);
-  for (uint32_t frame = 0; frame < frames; ++frame) {
-    auto &set = viewport_sets_.emplace_back(device_, descriptor_pool_,
-                                            viewport_layout_);
-    set.texture(0, source->get().target(frame).color());
-    set.create();
+  if (!descriptor_pool_.valid()) {
+    descriptor_pool_.create();
+    for (auto &sets : descriptor_sets_) {
+      for (auto &set : sets) {
+        set.create();
+      }
+    }
   }
-
-  ui_.configureRenderer(target_.format(), frames);
+  target_.update({.colorClear = desc_.colorClear});
+  ui_.configureRenderer(target_.format(), executor_.framesInFlight());
   created_ = true;
 }
 
 void UiPass::destroy() noexcept {
   created_ = false;
-  viewport_sets_.clear();
+  for (auto &sets : descriptor_sets_) {
+    for (auto &set : sets) {
+      set.destroy();
+    }
+  }
   descriptor_pool_.destroy();
-  viewport_layout_.destroy();
   target_.destroy();
 }
 
 void UiPass::record() {
   if (!created_) {
-    VKR_EXEC_ERROR("UiPass '{}' recorded before create", name());
+    VULKGRAPH_EXEC_ERROR("UiPass '{}' recorded before create", name());
   }
 
   const auto frame = executor_.frameSlot();
   const auto commandBuffer = executor_.commandBuffer();
-  auto &set = viewport_sets_.at(frame);
-  set.update();
+  auto &set = descriptorSets(frame).front();
+  set.flush();
   ui_.prepare(frame, commandBuffer);
   executor_.beginRendering(target_, presentation_.imageIndex());
   ui_.render(commandBuffer, set.set());
   executor_.endRendering();
 }
 
-} // namespace vkr::exec
+} // namespace vulkgraph::exec

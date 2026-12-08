@@ -2,7 +2,7 @@
     <uses-feature android:name="android.hardware.vulkan.version"
         android:version="0x00403000" android:required="true" />
 
-    <application android:hasCode="false" android:label="VKR Android Triangle"
+    <application android:hasCode="false" android:label="VulkGraph Android Triangle"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <activity android:name="android.app.NativeActivity" android:exported="true">
             <meta-data android:name="android.app.lib_name" android:value="android_triangle" />

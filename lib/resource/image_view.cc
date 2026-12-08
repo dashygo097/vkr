@@ -1,7 +1,7 @@
-#include "vkr/resource/image_view.hh"
-#include "vkr/logger.hh"
+#include "vulkgraph/resource/image_view.hh"
+#include "vulkgraph/logger.hh"
 
-namespace vkr::res {
+namespace vulkgraph::res {
 
 ImageView::ImageView(const core::Device &device) : device_(device) {}
 
@@ -11,23 +11,23 @@ void ImageView::create() {
   destroy();
 
   if (desc_.image == VK_NULL_HANDLE) {
-    VKR_RES_ERROR("ImageViewDesc has null image");
+    VULKGRAPH_RES_ERROR("ImageViewDesc has null image");
   }
 
   if (desc_.format == VK_FORMAT_UNDEFINED) {
-    VKR_RES_ERROR("ImageViewDesc has undefined format");
+    VULKGRAPH_RES_ERROR("ImageViewDesc has undefined format");
   }
 
   if (desc_.aspectMask == 0) {
-    VKR_RES_ERROR("ImageViewDesc has no aspect mask");
+    VULKGRAPH_RES_ERROR("ImageViewDesc has no aspect mask");
   }
 
   if (desc_.levelCount == 0) {
-    VKR_RES_ERROR("ImageViewDesc has zero mip level count");
+    VULKGRAPH_RES_ERROR("ImageViewDesc has zero mip level count");
   }
 
   if (desc_.layerCount == 0) {
-    VKR_RES_ERROR("ImageViewDesc has zero array layer count");
+    VULKGRAPH_RES_ERROR("ImageViewDesc has zero array layer count");
   }
 
   VkImageViewCreateInfo viewInfo{};
@@ -44,7 +44,7 @@ void ImageView::create() {
 
   if (vkCreateImageView(device_.device(), &viewInfo, nullptr, &vk_imageview_) !=
       VK_SUCCESS) {
-    VKR_RES_ERROR("Failed to create image view");
+    VULKGRAPH_RES_ERROR("Failed to create image view");
   }
 }
 
@@ -61,4 +61,4 @@ void ImageView::update(const ImageViewDesc &desc) {
   create();
 }
 
-} // namespace vkr::res
+} // namespace vulkgraph::res

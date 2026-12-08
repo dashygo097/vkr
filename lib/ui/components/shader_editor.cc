@@ -1,5 +1,5 @@
-#include "vkr/ui/components/shader_editor.hh"
-#include "vkr/exec/capability.hh"
+#include "vulkgraph/ui/components/shader_editor.hh"
+#include "vulkgraph/exec/capability.hh"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <utility>
 
-namespace vkr::ui {
+namespace vulkgraph::ui {
 
 static auto abgr(uint8_t r, uint8_t g, uint8_t b, uint8_t a) -> uint32_t {
   return (static_cast<uint32_t>(a) << 24) | (static_cast<uint32_t>(b) << 16) |
@@ -604,7 +604,7 @@ auto ShaderEditor::collectTargets() -> std::vector<PipelineTarget> {
 
   for (const auto &source : pipeline_sources_) {
     const auto &pass = source.pass.get();
-    auto pipeline = source.capability.get().editablePipeline();
+    auto pipeline = source.capability.get().pipeline();
     if (!pipeline) {
       continue;
     }
@@ -652,7 +652,7 @@ auto ShaderEditor::activePipeline()
 
 auto ShaderEditor::hasPipeline() const -> bool {
   for (const auto &source : pipeline_sources_) {
-    if (source.capability.get().editablePipeline()) {
+    if (source.capability.get().pipeline()) {
       return true;
     }
   }
@@ -1577,4 +1577,4 @@ auto ShaderEditor::render() -> void {
   ImGui::TextDisabled("%s", info.data());
 }
 
-} // namespace vkr::ui
+} // namespace vulkgraph::ui

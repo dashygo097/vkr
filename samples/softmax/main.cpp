@@ -5,15 +5,15 @@
 #include <iostream>
 #include <numeric>
 #include <vector>
-#include <vkr.hh>
+#include <vulkgraph.hh>
 
-using namespace vkr::util;
-using namespace vkr::core;
-using namespace vkr::exec;
-using namespace vkr::res;
+using namespace vulkgraph::util;
+using namespace vulkgraph::core;
+using namespace vulkgraph::exec;
+using namespace vulkgraph::res;
 
 auto main(int, char **) -> int {
-  vkr::Logger::init(spdlog::level::trace);
+  vulkgraph::Logger::init(spdlog::level::trace);
 
   // instance
   InstanceDesc instDesc{};
@@ -68,7 +68,7 @@ auto main(int, char **) -> int {
   passDesc.storage(0, 0)
       .storage(0, 1)
       .shader("softmax",
-#ifdef VKR_HAS_SLANG
+#ifdef VULKGRAPH_HAS_SLANG
               ShaderModuleDesc::computeSlangFile(shaders / "softmax.slang"))
 #else
               ShaderModuleDesc::computeGlslFile(shaders / "softmax.comp"))
@@ -77,7 +77,7 @@ auto main(int, char **) -> int {
 
   Graph graph{executor};
   auto &pass = graph.compute("softmax", passDesc);
-  pass.storage(0, 0, inBuffer).storage(0, 1, outBuffer);
+  pass.descriptorSets(0).front().storage(0, inBuffer).storage(1, outBuffer);
   pass.read(inBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
             VK_ACCESS_SHADER_READ_BIT)
       .write(outBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
