@@ -61,9 +61,10 @@ void RasterPass::destroy() noexcept {
 void RasterPass::update(const RasterPassDesc &desc) {
   ensureConfigurable();
   if (target_ || pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("RasterPass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "RasterPass '{}' must be destroyed before updating its "
+        "configuration",
+        name());
   }
   validate(desc);
   for (const auto &[mesh, instances] : meshes_) {
@@ -135,7 +136,8 @@ void RasterPass::record() {
 
 auto RasterPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
   if (!target_) {
-    VULKGRAPH_EXEC_ERROR("RasterPass '{}' target requested before create", name());
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' target requested before create",
+                         name());
   }
 
   return *target_;
@@ -143,11 +145,12 @@ auto RasterPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
 
 void RasterPass::validate(const RasterPassDesc &desc) const {
   if (!desc.target.isValid()) {
-    VULKGRAPH_EXEC_ERROR("RasterPass '{}' has an invalid target descriptor", name());
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' has an invalid target descriptor",
+                         name());
   }
   if (!desc.pipeline.isValid()) {
     VULKGRAPH_EXEC_ERROR("RasterPass '{}' has an invalid pipeline descriptor",
-                   name());
+                         name());
   }
 }
 

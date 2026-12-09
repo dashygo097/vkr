@@ -16,8 +16,8 @@ UniformBuffer::UniformBuffer(const core::Device &device, VkDeviceSize size)
 
 void UniformBuffer::update(const void *data, VkDeviceSize size) {
   if (size != this->size()) {
-    VULKGRAPH_RES_ERROR("Uniform data size {} does not match buffer size {}", size,
-                  this->size());
+    VULKGRAPH_RES_ERROR("Uniform data size {} does not match buffer size {}",
+                        size, this->size());
   }
   Buffer::write(data, size);
 }

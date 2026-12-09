@@ -20,21 +20,24 @@ void CommandPool::update(const CommandPoolDesc &desc) {
   switch (desc.queueRole) {
   case CommandQueueRole::Graphics:
     if (!device_.supportsGraphics()) {
-      VULKGRAPH_CORE_ERROR("Cannot create graphics command pool: unsupported queue");
+      VULKGRAPH_CORE_ERROR(
+          "Cannot create graphics command pool: unsupported queue");
     }
     family = device_.graphicsFamily();
     queue = device_.graphicsQueue();
     break;
   case CommandQueueRole::Compute:
     if (!device_.supportsCompute()) {
-      VULKGRAPH_CORE_ERROR("Cannot create compute command pool: unsupported queue");
+      VULKGRAPH_CORE_ERROR(
+          "Cannot create compute command pool: unsupported queue");
     }
     family = device_.computeFamily();
     queue = device_.computeQueue();
     break;
   case CommandQueueRole::Transfer:
     if (!device_.supportsTransfer()) {
-      VULKGRAPH_CORE_ERROR("Cannot create transfer command pool: unsupported queue");
+      VULKGRAPH_CORE_ERROR(
+          "Cannot create transfer command pool: unsupported queue");
     }
     family = device_.transferFamily();
     queue = device_.transferQueue();

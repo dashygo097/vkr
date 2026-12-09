@@ -26,6 +26,10 @@ auto ShaderCompiler::compileGlsl(const GlslCompileDesc &desc)
   options.SetTargetEnvironment(shaderc_target_env_vulkan,
                                desc.targetEnvVersion);
 
+  for (const auto &[name, value] : desc.macros) {
+    options.AddMacroDefinition(name, value);
+  }
+
   if (desc.generateDebugInfo) {
     options.SetGenerateDebugInfo();
   }

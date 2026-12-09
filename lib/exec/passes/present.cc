@@ -1,4 +1,6 @@
 #include "vulkgraph/exec/passes/present.hh"
+#include "shaders/present.frag.hh"
+#include "shaders/present.vert.hh"
 #include "vulkgraph/exec/executor.hh"
 #include "vulkgraph/exec/presentation.hh"
 #include "vulkgraph/logger.hh"
@@ -9,32 +11,6 @@
 #include <utility>
 
 namespace vulkgraph::exec {
-namespace {
-
-constexpr char vertexShader[] = R"glsl(#version 450
-layout(location = 0) out vec2 uv;
-
-void main() {
-    const vec2 positions[3] = vec2[3](vec2(-1.0, -1.0),
-                                       vec2(3.0, -1.0),
-                                       vec2(-1.0, 3.0));
-    const vec2 position = positions[gl_VertexIndex];
-    gl_Position = vec4(position, 0.0, 1.0);
-    uv = position * 0.5 + 0.5;
-}
-)glsl";
-
-constexpr char fragmentShader[] = R"glsl(#version 450
-layout(set = 0, binding = 0) uniform sampler2D sourceImage;
-layout(location = 0) in vec2 uv;
-layout(location = 0) out vec4 color;
-
-void main() {
-    color = texture(sourceImage, uv);
-}
-)glsl";
-
-} // namespace
 
 PresentPass::PresentPass(std::string name, Executor &executor,
                          const core::Device &device,
@@ -46,9 +22,10 @@ PresentPass::PresentPass(std::string name, Executor &executor,
 void PresentPass::update(const PresentPassDesc &desc) {
   ensureConfigurable();
   if (pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("PresentPass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "PresentPass '{}' must be destroyed before updating its "
+        "configuration",
+        name());
   }
 
   pipe::DescriptorSetDesc layout;
@@ -67,7 +44,8 @@ void PresentPass::update(const PresentPassDesc &desc) {
 
 void PresentPass::create() {
   if (descriptor_sets_.empty()) {
-    VULKGRAPH_EXEC_ERROR("PresentPass '{}' must be configured before create", name());
+    VULKGRAPH_EXEC_ERROR("PresentPass '{}' must be configured before create",
+                         name());
   }
 
   if (!descriptor_pool_.valid()) {
@@ -84,10 +62,10 @@ void PresentPass::create() {
   pipeline.rendering(target_.format());
   pipeline.descriptorSetLayout(descriptorSets(0).front().layout());
   pipeline
-      .vertexShader(
-          res::ShaderModuleDesc::vertexGlslSource(vertexShader, "present.vert"))
+      .vertexShader(res::ShaderModuleDesc::vertexGlslSource(
+          shaders::present_vert, "present.vert"))
       .fragmentShader(res::ShaderModuleDesc::fragmentGlslSource(
-          fragmentShader, "present.frag"));
+          shaders::present_frag, "present.frag"));
   pipeline_.update(pipeline);
 }
 

@@ -19,8 +19,8 @@ DescriptorSet::~DescriptorSet() { destroy(); }
 auto DescriptorSet::texture(uint32_t binding, const res::Texture &texture,
                             const res::Sampler &sampler) -> DescriptorSet & {
   if ((texture.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VULKGRAPH_PIPE_ERROR("Descriptor set binding {}: texture requires SAMPLED usage",
-                   binding);
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor set binding {}: texture requires SAMPLED usage", binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          VkDescriptorImageInfo{sampler.sampler(), texture.imageView(),
@@ -44,8 +44,8 @@ auto DescriptorSet::storageImage(uint32_t binding, const res::Texture &texture)
 auto DescriptorSet::texture(uint32_t binding, const res::Texture2D &texture)
     -> DescriptorSet & {
   if ((texture.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VULKGRAPH_PIPE_ERROR("Descriptor set binding {}: texture requires SAMPLED usage",
-                   binding);
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor set binding {}: texture requires SAMPLED usage", binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          texture.descriptorInfo());
@@ -55,8 +55,8 @@ auto DescriptorSet::texture(uint32_t binding, const res::Texture2D &texture)
 auto DescriptorSet::texture(uint32_t binding, const res::Cubemap &cubemap)
     -> DescriptorSet & {
   if ((cubemap.usage() & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
-    VULKGRAPH_PIPE_ERROR("Descriptor set binding {}: texture requires SAMPLED usage",
-                   binding);
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor set binding {}: texture requires SAMPLED usage", binding);
   }
   assign(binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
          cubemap.descriptorInfo());
@@ -79,7 +79,7 @@ auto DescriptorSet::uniform(uint32_t binding, const res::Buffer &buffer)
     -> DescriptorSet & {
   if (!buffer.isValid()) {
     VULKGRAPH_PIPE_ERROR("Descriptor set binding {}: uniform buffer is invalid",
-                   binding);
+                         binding);
   }
   return uniform(binding, buffer.slice(0, buffer.size()));
 }
@@ -101,7 +101,7 @@ auto DescriptorSet::storage(uint32_t binding, const res::Buffer &buffer)
     -> DescriptorSet & {
   if (!buffer.isValid()) {
     VULKGRAPH_PIPE_ERROR("Descriptor set binding {}: storage buffer is invalid",
-                   binding);
+                         binding);
   }
   return storage(binding, buffer.slice(0, buffer.size()));
 }
@@ -130,11 +130,13 @@ DescriptorSet::DescriptorSet(DescriptorSet &&other) noexcept
 
 void DescriptorSet::update(const DescriptorSetDesc &desc) {
   if (valid()) {
-    VULKGRAPH_PIPE_ERROR("Destroy the descriptor set before updating its layout");
+    VULKGRAPH_PIPE_ERROR(
+        "Destroy the descriptor set before updating its layout");
   }
   if (!desc.isValid()) {
-    VULKGRAPH_PIPE_ERROR("Descriptor set bindings require nonzero counts and stages "
-                   "and unique indices");
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor set bindings require nonzero counts and stages "
+        "and unique indices");
   }
   desc_ = desc;
   create();
@@ -146,7 +148,8 @@ void DescriptorSet::create() {
   }
   if ((pool_.desc().flags &
        VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) == 0) {
-    VULKGRAPH_PIPE_ERROR("Descriptor pool must support freeing individual sets");
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor pool must support freeing individual sets");
   }
 
   std::vector<VkDescriptorSetLayoutBinding> bindings;
@@ -164,7 +167,7 @@ void DescriptorSet::create() {
       device_.device(), &layoutInfo, nullptr, &layout);
   if (layoutResult != VK_SUCCESS) {
     VULKGRAPH_PIPE_ERROR("Failed to create descriptor set layout. VkResult: {}",
-                   static_cast<int>(layoutResult));
+                         static_cast<int>(layoutResult));
   }
 
   destroy();
@@ -179,7 +182,7 @@ void DescriptorSet::create() {
     set_ = VK_NULL_HANDLE;
     vkDestroyDescriptorSetLayout(device_.device(), layout, nullptr);
     VULKGRAPH_PIPE_ERROR("Failed to allocate descriptor set. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
   layout_ = layout;
 }
@@ -242,7 +245,8 @@ void DescriptorSet::assign(uint32_t binding, VkDescriptorType type,
 
 void DescriptorSet::flush() {
   if (!valid() || !pool_.valid()) {
-    VULKGRAPH_PIPE_ERROR("Cannot update a descriptor set without a valid allocation");
+    VULKGRAPH_PIPE_ERROR(
+        "Cannot update a descriptor set without a valid allocation");
   }
 
   if (buffers_.size() + images_.size() != desc_.bindings.size()) {

@@ -27,7 +27,8 @@ void Logger::initialize() {
     std::vector<spdlog::sink_ptr> sinks;
 
 #ifdef VULKGRAPH_WINDOW_BACKEND_ANDROID
-    sinks.push_back(std::make_shared<spdlog::sinks::android_sink_mt>("VulkGraph"));
+    sinks.push_back(
+        std::make_shared<spdlog::sinks::android_sink_mt>("VulkGraph"));
 #else
 
     auto console_formatter = std::make_unique<spdlog::pattern_formatter>();

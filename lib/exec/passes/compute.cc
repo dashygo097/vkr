@@ -50,9 +50,10 @@ void ComputePass::destroy() noexcept {
 void ComputePass::update(const ComputePassDesc &desc) {
   ensureConfigurable();
   if (pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("ComputePass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "ComputePass '{}' must be destroyed before updating its "
+        "configuration",
+        name());
   }
   validate(desc);
   const auto frames = executor_.framesInFlight();
@@ -71,8 +72,8 @@ void ComputePass::update(const ComputePassDesc &desc) {
 
 void ComputePass::record() {
   if (!pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("ComputePass '{}' recorded without a valid compute pipeline",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "ComputePass '{}' recorded without a valid compute pipeline", name());
   }
 
   executor_.bindPipeline(pipeline_);
@@ -92,12 +93,12 @@ void ComputePass::record() {
 void ComputePass::validate(const ComputePassDesc &desc) const {
   if (!desc.pipeline.isValid()) {
     VULKGRAPH_EXEC_ERROR("ComputePass '{}' has an invalid pipeline descriptor",
-                   name());
+                         name());
   }
   if (desc.groupCount.width == 0 || desc.groupCount.height == 0 ||
       desc.groupCount.depth == 0) {
     VULKGRAPH_EXEC_ERROR("ComputePass '{}' has invalid dispatch group counts",
-                   name());
+                         name());
   }
 }
 

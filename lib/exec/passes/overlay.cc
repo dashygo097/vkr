@@ -10,21 +10,6 @@ namespace vulkgraph::exec {
 auto OverlayPassDesc::wireframe(pipe::GraphicsPipelineDesc pipelineDesc)
     -> OverlayPassDesc {
   pipelineDesc.name += "-wireframe";
-  pipelineDesc.shaders.erase(
-      std::remove_if(pipelineDesc.shaders.begin(), pipelineDesc.shaders.end(),
-                     [](const auto &shader) -> bool {
-                       return shader.stage == VK_SHADER_STAGE_FRAGMENT_BIT;
-                     }),
-      pipelineDesc.shaders.end());
-  pipelineDesc.fragmentShader(res::ShaderModuleDesc::fragmentGlslSource(
-      R"glsl(#version 450
-layout(location = 0) out vec4 outColor;
-
-void main() {
-  outColor = vec4(1.0, 0.75, 0.1, 1.0);
-}
-)glsl",
-      pipelineDesc.name + ".frag"));
   pipelineDesc.inputAssembly.lines();
   pipelineDesc.rasterization = pipe::GraphicsRasterizationDesc::noCull();
   pipelineDesc.depthStencil = pipe::GraphicsDepthStencilDesc::readOnly();
@@ -50,9 +35,10 @@ OverlayPass::~OverlayPass() { destroy(); }
 void OverlayPass::update(const OverlayPassDesc &desc) {
   ensureConfigurable();
   if (pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "OverlayPass '{}' must be destroyed before updating its "
+        "configuration",
+        name());
   }
   validate(desc);
   if (mesh_) {
@@ -124,8 +110,8 @@ auto OverlayPass::mesh(const scene::IMesh &mesh, uint32_t instances)
   const auto triangles = mesh.indexBuffer();
   mesh.validate(input, instances, triangles);
   if (triangles->get().indices().size() % 3 != 0) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "OverlayPass '{}' requires triangle-list source meshes", name());
   }
   if (pipeline_.valid()) {
     auto next = createIndices(triangles->get());
@@ -151,7 +137,8 @@ auto OverlayPass::target(uint32_t frameIndex) const
     -> const pipe::OffscreenTarget & {
   const auto target = source_.capability<RenderTargetCapability>();
   if (!target) {
-    VULKGRAPH_EXEC_ERROR("Overlay source '{}' has no render target", source_.name());
+    VULKGRAPH_EXEC_ERROR("Overlay source '{}' has no render target",
+                         source_.name());
   }
   return target->get().target(frameIndex);
 }
@@ -166,7 +153,7 @@ void OverlayPass::record() {
 
   if (!line_indices_) {
     VULKGRAPH_EXEC_ERROR("OverlayPass '{}' selected mesh has no line indices",
-                   name());
+                         name());
   }
   const auto &output = target(executor_.frameSlot());
   const auto &pipelineDesc = pipeline_.desc();
@@ -231,7 +218,8 @@ auto OverlayPass::validateTargets() const -> VkFormat {
 void OverlayPass::validate(const OverlayPassDesc &desc) const {
   if (!desc.pipeline.isValid() ||
       desc.pipeline.inputAssembly.topology != VK_PRIMITIVE_TOPOLOGY_LINE_LIST) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires a valid line pipeline", name());
+    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires a valid line pipeline",
+                         name());
   }
 
   VkShaderStageFlags stages{};
@@ -239,23 +227,24 @@ void OverlayPass::validate(const OverlayPassDesc &desc) const {
     if (shader.stage != VK_SHADER_STAGE_VERTEX_BIT &&
         shader.stage != VK_SHADER_STAGE_FRAGMENT_BIT) {
       VULKGRAPH_EXEC_ERROR("OverlayPass '{}' supports only vertex and fragment "
-                     "shader stages; received stage {}",
-                     name(), static_cast<int>(shader.stage));
+                           "shader stages; received stage {}",
+                           name(), static_cast<int>(shader.stage));
     }
     if ((stages & shader.stage) != 0) {
-      VULKGRAPH_EXEC_ERROR("OverlayPass '{}' has duplicate shader stage {}", name(),
-                     static_cast<int>(shader.stage));
+      VULKGRAPH_EXEC_ERROR("OverlayPass '{}' has duplicate shader stage {}",
+                           name(), static_cast<int>(shader.stage));
     }
     stages |= shader.stage;
   }
   if (stages != (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires one vertex and one fragment "
-                   "shader stage",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "OverlayPass '{}' requires one vertex and one fragment "
+        "shader stage",
+        name());
   }
   if (desc.pipeline.inputAssembly.primitiveRestartEnable) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' line indices do not use primitive restart",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "OverlayPass '{}' line indices do not use primitive restart", name());
   }
 }
 
@@ -263,8 +252,8 @@ auto OverlayPass::createIndices(const scene::IndexBuffer &indices) const
     -> std::unique_ptr<scene::IndexBuffer> {
   const auto &triangles = indices.indices();
   if (triangles.size() % 3 != 0) {
-    VULKGRAPH_EXEC_ERROR("OverlayPass '{}' requires triangle-list source meshes",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "OverlayPass '{}' requires triangle-list source meshes", name());
   }
   std::vector<uint16_t> lines{};
   lines.reserve(triangles.size() * 2);

@@ -40,7 +40,8 @@ GraphicsPipeline::Version::Version(const core::Device &device,
     : device_(device) {
   if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
                              &layout_) != VK_SUCCESS) {
-    VULKGRAPH_PIPE_ERROR("Failed to create graphics pipeline layout for '{}'", name);
+    VULKGRAPH_PIPE_ERROR("Failed to create graphics pipeline layout for '{}'",
+                         name);
   }
 
   pipelineInfo.layout = layout_;
@@ -78,19 +79,22 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
 
   const auto &input = nextDesc.vertexInput;
   if (!input.isValid()) {
-    VULKGRAPH_PIPE_ERROR("Vertex input requires unique bindings/locations, valid "
-                   "rates, and attributes within declared bindings");
+    VULKGRAPH_PIPE_ERROR(
+        "Vertex input requires unique bindings/locations, valid "
+        "rates, and attributes within declared bindings");
   }
   const auto &limits = device_.properties().limits;
   if (input.bindings.size() > limits.maxVertexInputBindings ||
       input.attributes.size() > limits.maxVertexInputAttributes) {
-    VULKGRAPH_PIPE_ERROR("Vertex input exceeds device binding/attribute limits");
+    VULKGRAPH_PIPE_ERROR(
+        "Vertex input exceeds device binding/attribute limits");
   }
   for (const auto &binding : input.bindings) {
     if (binding.binding >= limits.maxVertexInputBindings ||
         binding.stride > limits.maxVertexInputBindingStride) {
-      VULKGRAPH_PIPE_ERROR("Vertex binding {} has an unsupported index or stride {}",
-                     binding.binding, binding.stride);
+      VULKGRAPH_PIPE_ERROR(
+          "Vertex binding {} has an unsupported index or stride {}",
+          binding.binding, binding.stride);
     }
   }
   std::vector<uint32_t> locations;
@@ -105,7 +109,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
     if ((device_.formatProperties(attribute.format).bufferFeatures &
          VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) == 0) {
       VULKGRAPH_PIPE_ERROR("Format {} cannot be used for vertex attributes",
-                     static_cast<int>(attribute.format));
+                           static_cast<int>(attribute.format));
     }
     const auto format = static_cast<vk::Format>(attribute.format);
     const auto bytes = vk::blockSize(format);
@@ -116,7 +120,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
                      });
     if (bytes == 0 || bytes > binding->stride - attribute.offset) {
       VULKGRAPH_PIPE_ERROR("Vertex attribute {} exceeds binding {} stride",
-                     attribute.location, attribute.binding);
+                           attribute.location, attribute.binding);
     }
     const uint32_t span =
         vk::componentBits(format, 0) == 64 && vk::componentCount(format) > 2
@@ -124,13 +128,14 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
             : 1U;
     if (span > limits.maxVertexInputAttributes - attribute.location) {
       VULKGRAPH_PIPE_ERROR("Vertex attribute {} spans beyond the device limit",
-                     attribute.location);
+                           attribute.location);
     }
     for (uint32_t index = 0; index < span; ++index) {
       const auto location = attribute.location + index;
       if (std::find(locations.begin(), locations.end(), location) !=
           locations.end()) {
-        VULKGRAPH_PIPE_ERROR("Vertex attribute locations overlap at {}", location);
+        VULKGRAPH_PIPE_ERROR("Vertex attribute locations overlap at {}",
+                             location);
       }
       locations.push_back(location);
     }
@@ -138,9 +143,10 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
 
   if (nextDesc.colorFormats.size() > limits.maxColorAttachments ||
       nextDesc.colorFormats.size() != nextDesc.colorBlend.attachments.size()) {
-    VULKGRAPH_PIPE_ERROR("Graphics pipeline '{}' has incompatible color formats and "
-                   "blend attachments",
-                   nextDesc.name);
+    VULKGRAPH_PIPE_ERROR(
+        "Graphics pipeline '{}' has incompatible color formats and "
+        "blend attachments",
+        nextDesc.name);
   }
   if (((nextDesc.depthStencil.depthTestEnable ||
         nextDesc.depthStencil.depthWriteEnable ||
@@ -148,9 +154,10 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
        nextDesc.depthFormat == VK_FORMAT_UNDEFINED) ||
       (nextDesc.depthStencil.stencilTestEnable &&
        nextDesc.stencilFormat == VK_FORMAT_UNDEFINED)) {
-    VULKGRAPH_PIPE_ERROR("Graphics pipeline '{}' enables depth or stencil without a "
-                   "corresponding format",
-                   nextDesc.name);
+    VULKGRAPH_PIPE_ERROR(
+        "Graphics pipeline '{}' enables depth or stencil without a "
+        "corresponding format",
+        nextDesc.name);
   }
 
   std::vector<std::unique_ptr<res::ShaderModule>> nextShaderModules{};
@@ -165,7 +172,7 @@ auto GraphicsPipeline::update(const GraphicsPipelineDesc &desc) -> bool {
 
     if (!module->valid()) {
       VULKGRAPH_PIPE_ERROR("Failed to create shader module for pipeline '{}'",
-                     nextDesc.name);
+                           nextDesc.name);
     }
 
     VkPipelineShaderStageCreateInfo stage{};

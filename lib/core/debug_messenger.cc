@@ -18,8 +18,9 @@ DebugMessenger::DebugMessenger(VkInstance instance) : instance_(instance) {
   const auto result = createDebugUtilsMessenger(instance_, &createInfo, nullptr,
                                                 &vk_messenger_);
   if (result != VK_SUCCESS) {
-    VULKGRAPH_CORE_ERROR("Failed to create Vulkan debug messenger. VkResult: {}",
-                   static_cast<int>(result));
+    VULKGRAPH_CORE_ERROR(
+        "Failed to create Vulkan debug messenger. VkResult: {}",
+        static_cast<int>(result));
   }
   VULKGRAPH_CORE_DEBUG("Vulkan debug messenger created");
 }

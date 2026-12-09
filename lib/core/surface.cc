@@ -23,7 +23,8 @@ Surface::Surface(const Instance &instance, const Window &window)
 #ifdef VULKGRAPH_WINDOW_BACKEND_SDL3
   if (!SDL_Vulkan_CreateSurface(&nativeWindow, instance_.instance(), nullptr,
                                 &surface_)) {
-    VULKGRAPH_CORE_ERROR("Failed to create SDL Vulkan surface: {}", SDL_GetError());
+    VULKGRAPH_CORE_ERROR("Failed to create SDL Vulkan surface: {}",
+                         SDL_GetError());
   }
 
 #elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
@@ -44,7 +45,7 @@ Surface::Surface(const Instance &instance, const Window &window)
   const auto result = create(instance_.instance(), &info, nullptr, &surface_);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to create Android Vulkan surface: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 #endif
 }

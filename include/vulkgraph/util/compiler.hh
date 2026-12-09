@@ -22,6 +22,7 @@ struct GlslCompileDesc {
   bool warningsAsErrors{false};
 
   uint32_t targetEnvVersion{shaderc_env_version_vulkan_1_0};
+  std::vector<std::pair<std::string, std::string>> macros{};
 
   [[nodiscard]] static auto glslFile(shaderc_shader_kind stage,
                                      const std::string &path)

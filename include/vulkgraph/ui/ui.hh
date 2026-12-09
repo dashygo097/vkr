@@ -141,6 +141,8 @@ private:
   // components
   std::unique_ptr<ImGuiContext, decltype(&ImGui::DestroyContext)> context_{
       nullptr, &ImGui::DestroyContext};
+  std::vector<uint32_t> vertex_spirv_;
+  std::vector<uint32_t> fragment_spirv_;
   std::unique_ptr<ViewportPanel> viewport_panel_;
   std::unique_ptr<ResourceTree> resource_tree_;
   std::unique_ptr<ExecGraphPanel> graph_panel_;

@@ -18,8 +18,9 @@ void Sampler::create() {
 
   if (effective.anisotropyEnable == VK_TRUE) {
     if (features.samplerAnisotropy == VK_FALSE) {
-      VULKGRAPH_RES_ERROR("Sampler anisotropy requested, but physical device does "
-                    "not support samplerAnisotropy");
+      VULKGRAPH_RES_ERROR(
+          "Sampler anisotropy requested, but physical device does "
+          "not support samplerAnisotropy");
     }
 
     effective.maxAnisotropy = std::clamp(

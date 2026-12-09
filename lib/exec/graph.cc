@@ -72,8 +72,9 @@ auto Graph::overlay(std::string name, const Pass &source,
   const auto producer = getPass<Pass>(source.name());
   if (!producer || &producer->get() != &source ||
       !source.capability<RenderTargetCapability>()) {
-    VULKGRAPH_EXEC_ERROR("Overlay source '{}' must be a render target in the graph",
-                   source.name());
+    VULKGRAPH_EXEC_ERROR(
+        "Overlay source '{}' must be a render target in the graph",
+        source.name());
   }
   return addConfiguredPass<OverlayPass>(std::move(name), desc, executor_,
                                         executor_.device(),
@@ -93,7 +94,8 @@ auto Graph::present(std::string name, const PresentPassDesc &desc,
 }
 
 auto Graph::ui(std::string name, const UiPassDesc &desc,
-               const Presentation &presentation, vulkgraph::ui::UI &ui) -> UiPass & {
+               const Presentation &presentation, vulkgraph::ui::UI &ui)
+    -> UiPass & {
   return addConfiguredPass<UiPass>(std::move(name), desc, executor_,
                                    executor_.device(), presentation, ui);
 }
@@ -125,12 +127,12 @@ auto Graph::sample(Pass &consumer, const Pass &source, uint32_t set,
   const auto descriptors = consumer.capability<DescriptorSetsCapability>();
   if (!descriptors || set >= descriptors->get().descriptorSets(0).size()) {
     VULKGRAPH_EXEC_ERROR("Pass '{}' does not declare descriptor set {}",
-                   consumer.name(), set);
+                         consumer.name(), set);
   }
   const auto location = std::tuple{consumerIndex, set, binding};
   if (sampled_targets_.count(location)) {
     VULKGRAPH_EXEC_ERROR("Pass '{}' already samples at set {}, binding {}",
-                   consumer.name(), set, binding);
+                         consumer.name(), set, binding);
   }
   consumer.dependsOn(source);
   sampled_targets_.emplace(location, std::pair{sourceIndex, aspect});
@@ -144,7 +146,8 @@ auto Graph::readback(const res::Buffer &buffer) -> Graph & {
 auto Graph::readback(const res::BufferSlice &slice) -> Graph & {
   ensureBuilding();
   if (!slice.valid() || !slice.hostVisible()) {
-    VULKGRAPH_EXEC_ERROR("Graph readback requires a valid host-visible buffer range");
+    VULKGRAPH_EXEC_ERROR(
+        "Graph readback requires a valid host-visible buffer range");
   }
   readbacks_.push_back(slice);
   return *this;
@@ -199,14 +202,14 @@ void Graph::compile() {
     const auto producer = indices.find(producerName);
     if (producer == indices.end()) {
       VULKGRAPH_EXEC_ERROR("Graph dependency references unknown producer '{}'",
-                     producerName);
+                           producerName);
     }
 
     for (const auto &consumerName : consumers) {
       const auto consumer = indices.find(consumerName);
       if (consumer == indices.end()) {
-        VULKGRAPH_EXEC_ERROR("Graph dependency references unknown consumer '{}'",
-                       consumerName);
+        VULKGRAPH_EXEC_ERROR(
+            "Graph dependency references unknown consumer '{}'", consumerName);
       }
       addDependency(producer->second, consumer->second);
     }
@@ -219,12 +222,13 @@ void Graph::compile() {
       if (producer == indices.end() ||
           std::addressof(*passes_[producer->second]) !=
               std::addressof(source)) {
-        VULKGRAPH_EXEC_ERROR("Pass '{}' input '{}' does not belong to the graph",
-                       passes_[consumer]->name(), source.name());
+        VULKGRAPH_EXEC_ERROR(
+            "Pass '{}' input '{}' does not belong to the graph",
+            passes_[consumer]->name(), source.name());
       }
       if (producer->second == consumer) {
         VULKGRAPH_EXEC_ERROR("Graph pass '{}' cannot depend on itself",
-                       source.name());
+                             source.name());
       }
       addDependency(producer->second, consumer);
     }
@@ -335,8 +339,9 @@ void Graph::create() {
         const auto target = source.capability<RenderTargetCapability>();
         const auto descriptors = pass.capability<DescriptorSetsCapability>();
         if (!target || !descriptors) {
-          VULKGRAPH_EXEC_ERROR("Sampled target '{}' is unavailable for pass '{}'",
-                         source.name(), pass.name());
+          VULKGRAPH_EXEC_ERROR(
+              "Sampled target '{}' is unavailable for pass '{}'", source.name(),
+              pass.name());
         }
         for (uint32_t frame = 0; frame < executor_.framesInFlight(); ++frame) {
           const auto &output = target->get().target(frame);
@@ -345,7 +350,7 @@ void Graph::create() {
                                        : output.depthStencil();
           if ((attachment.aspects() & aspect) == 0) {
             VULKGRAPH_EXEC_ERROR("Pass '{}' lacks the sampled image aspect",
-                           source.name());
+                                 source.name());
           }
           descriptors->get().descriptorSets(frame).at(set).texture(binding,
                                                                    attachment);
@@ -433,7 +438,8 @@ auto Graph::passes() const -> std::vector<std::reference_wrapper<const Pass>> {
 auto Graph::executionOrder() const
     -> std::vector<std::reference_wrapper<const Pass>> {
   if (state_ == State::Building) {
-    VULKGRAPH_EXEC_ERROR("Compile the graph before inspecting its execution order");
+    VULKGRAPH_EXEC_ERROR(
+        "Compile the graph before inspecting its execution order");
   }
 
   std::vector<std::reference_wrapper<const Pass>> result{};
@@ -447,7 +453,8 @@ auto Graph::executionOrder() const
 auto Graph::dependencies(const Pass &pass) const
     -> std::vector<std::reference_wrapper<const Pass>> {
   if (state_ == State::Building) {
-    VULKGRAPH_EXEC_ERROR("Compile the graph before inspecting its dependencies");
+    VULKGRAPH_EXEC_ERROR(
+        "Compile the graph before inspecting its dependencies");
   }
 
   const auto consumer = std::find_if(

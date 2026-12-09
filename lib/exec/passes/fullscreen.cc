@@ -55,9 +55,10 @@ void FullscreenPass::destroy() noexcept {
 void FullscreenPass::update(const FullscreenPassDesc &desc) {
   ensureConfigurable();
   if (target_ || pipeline_.valid()) {
-    VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "FullscreenPass '{}' must be destroyed before updating its "
+        "configuration",
+        name());
   }
   validate(desc);
   const auto frames = executor_.framesInFlight();
@@ -101,7 +102,7 @@ void FullscreenPass::record() {
 auto FullscreenPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
   if (!target_) {
     VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' target requested before create",
-                   name());
+                         name());
   }
 
   return *target_;
@@ -110,11 +111,11 @@ auto FullscreenPass::target(uint32_t) const -> const pipe::OffscreenTarget & {
 void FullscreenPass::validate(const FullscreenPassDesc &desc) const {
   if (!desc.target.isValid()) {
     VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' has an invalid target descriptor",
-                   name());
+                         name());
   }
   if (!desc.pipeline.isValid()) {
-    VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' has an invalid pipeline descriptor",
-                   name());
+    VULKGRAPH_EXEC_ERROR(
+        "FullscreenPass '{}' has an invalid pipeline descriptor", name());
   }
 }
 

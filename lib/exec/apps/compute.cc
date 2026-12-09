@@ -20,7 +20,8 @@ void ComputeApplication::run() {
 
 void ComputeApplication::benchmark(uint32_t warmupRuns, uint32_t measuredRuns) {
   if (measuredRuns == 0) {
-    VULKGRAPH_EXEC_ERROR("Compute benchmark requires at least one measured run");
+    VULKGRAPH_EXEC_ERROR(
+        "Compute benchmark requires at least one measured run");
   }
 
   initVulkan();

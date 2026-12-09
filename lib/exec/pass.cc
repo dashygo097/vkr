@@ -89,7 +89,8 @@ auto Pass::readCount() const noexcept -> size_t {
 void Pass::validateResources() const {
   for (const auto &[slice, scope] : buffers_) {
     if (!slice.valid()) {
-      VULKGRAPH_EXEC_ERROR("Pass '{}' refers to an invalid buffer range", name_);
+      VULKGRAPH_EXEC_ERROR("Pass '{}' refers to an invalid buffer range",
+                           name_);
     }
   }
   for (const auto &[texture, scope] : textures_) {
@@ -156,8 +157,8 @@ auto Pass::memoryDependency(const res::BufferSlice &readback) const noexcept
 void Pass::ensureConfigurable() const {
   if (configuration_locked_) {
     VULKGRAPH_EXEC_ERROR("Pass '{}' configuration is frozen; destroy the graph "
-                   "before changing it",
-                   name_);
+                         "before changing it",
+                         name_);
   }
 }
 

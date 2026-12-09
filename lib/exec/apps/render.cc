@@ -72,7 +72,8 @@ void RenderApplication::initVulkan() {
   device_ = std::make_unique<core::Device>(*instance_, *surface_);
   device_->update(ctx.device);
   if (!device_->supportsGraphics() || !device_->supportsPresent()) {
-    VULKGRAPH_EXEC_ERROR("rendering requires graphics and present queue support");
+    VULKGRAPH_EXEC_ERROR(
+        "rendering requires graphics and present queue support");
   }
 
   // swapchain
@@ -221,7 +222,8 @@ void RenderApplication::handlePresentationResult(VkResult result) {
   case VK_ERROR_SURFACE_LOST_KHR:
     VULKGRAPH_EXEC_ERROR("The render window surface was lost");
   default:
-    VULKGRAPH_EXEC_ERROR("Swapchain operation failed: {}", static_cast<int>(result));
+    VULKGRAPH_EXEC_ERROR("Swapchain operation failed: {}",
+                         static_cast<int>(result));
   }
 }
 

@@ -21,7 +21,7 @@ CommandBuffer::CommandBuffer(const Device &device,
       vkAllocateCommandBuffers(device_.device(), &info, &vk_command_buffer_);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to allocate command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 }
 
@@ -44,7 +44,7 @@ void CommandBuffer::begin(VkCommandBufferUsageFlags flags) {
   const auto result = vkBeginCommandBuffer(vk_command_buffer_, &info);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to begin command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 }
 
@@ -55,7 +55,7 @@ void CommandBuffer::end() {
   const auto result = vkEndCommandBuffer(vk_command_buffer_);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to end command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 }
 
@@ -86,7 +86,7 @@ void CommandBuffer::submit(const VkSubmitInfo &synchronization) {
       vkQueueSubmit(command_pool_.queue(), 1, &info, completion_->fence());
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to submit command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
   pending_ = true;
 }
@@ -95,7 +95,7 @@ void CommandBuffer::submitAndWait() {
   submit();
   if (const auto result = wait(); result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to wait for command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 }
 
@@ -129,7 +129,7 @@ void CommandBuffer::reset(VkCommandBufferResetFlags flags) {
   const auto result = vkResetCommandBuffer(vk_command_buffer_, flags);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to reset command buffer. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 }
 

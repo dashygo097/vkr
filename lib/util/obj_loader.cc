@@ -28,7 +28,7 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
   tinyobj::ObjReader reader;
   if (!reader.ParseFromFile(path.string(), config)) {
     VULKGRAPH_UTIL_ERROR("Failed to load OBJ '{}': {}", path.string(),
-                   reader.Error());
+                         reader.Error());
   }
   if (!reader.Warning().empty()) {
     VULKGRAPH_UTIL_WARN("OBJ '{}': {}", path.string(), reader.Warning());
@@ -48,12 +48,12 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
       }
       if (result.vertices.size() > std::numeric_limits<uint16_t>::max()) {
         VULKGRAPH_UTIL_ERROR("OBJ '{}' exceeds the 16-bit index capacity",
-                       path.string());
+                             path.string());
       }
       if (index.vertex_index < 0 || static_cast<size_t>(index.vertex_index) >=
                                         attrib.vertices.size() / 3) {
         VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid position index",
-                       path.string());
+                             path.string());
       }
 
       ObjVertex vertex;
@@ -68,7 +68,7 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
         const auto normal = static_cast<size_t>(index.normal_index);
         if (normal >= attrib.normals.size() / 3) {
           VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid normal index",
-                         path.string());
+                               path.string());
         }
         vertex.normal = {attrib.normals[normal * 3],
                          attrib.normals[normal * 3 + 1],
@@ -78,7 +78,7 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
         const auto uv = static_cast<size_t>(index.texcoord_index);
         if (uv >= attrib.texcoords.size() / 2) {
           VULKGRAPH_UTIL_ERROR("OBJ '{}' contains an invalid UV index",
-                         path.string());
+                               path.string());
         }
         vertex.texCoord = {attrib.texcoords[uv * 2],
                            attrib.texcoords[uv * 2 + 1]};
@@ -92,8 +92,9 @@ auto loadObj(const std::filesystem::path &path) -> ObjMesh {
   if (result.vertices.empty() || result.indices.empty()) {
     VULKGRAPH_UTIL_ERROR("OBJ '{}' contains no triangles", path.string());
   }
-  VULKGRAPH_UTIL_DEBUG("Loaded OBJ '{}': {} vertices, {} indices", path.string(),
-                 result.vertices.size(), result.indices.size());
+  VULKGRAPH_UTIL_DEBUG("Loaded OBJ '{}': {} vertices, {} indices",
+                       path.string(), result.vertices.size(),
+                       result.indices.size());
   return result;
 }
 

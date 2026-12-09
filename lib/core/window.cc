@@ -66,7 +66,8 @@ void Window::update(const WindowDesc &desc) {
 
 void Window::restore(const WindowSnapshot &size) {
   if (!window_ || !size.isValid()) {
-    VULKGRAPH_CORE_ERROR("Window restore requires a bound window and a valid size");
+    VULKGRAPH_CORE_ERROR(
+        "Window restore requires a bound window and a valid size");
   }
   if (!owns_window_) {
     return;

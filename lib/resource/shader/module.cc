@@ -60,8 +60,8 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
     try {
       return util::fread_uint32(desc_.spirvPath);
     } catch (const std::exception &e) {
-      VULKGRAPH_RES_ERROR("Failed to read SPIR-V file '{}': {}", desc_.spirvPath,
-                    e.what());
+      VULKGRAPH_RES_ERROR("Failed to read SPIR-V file '{}': {}",
+                          desc_.spirvPath, e.what());
       return {};
     }
 
@@ -70,7 +70,7 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
 
     if (!result) {
       VULKGRAPH_RES_ERROR("Shader compilation failed '{}': {}",
-                    desc_.glslCompile.label, result.error);
+                          desc_.glslCompile.label, result.error);
       return {};
     }
 
@@ -82,7 +82,7 @@ auto ShaderModule::loadSpirv() const -> std::vector<uint32_t> {
 
     if (!result) {
       VULKGRAPH_RES_ERROR("Slang compilation failed '{}': {}",
-                    desc_.slangCompile.label, result.error);
+                          desc_.slangCompile.label, result.error);
       return {};
     }
 

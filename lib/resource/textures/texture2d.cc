@@ -63,7 +63,8 @@ void Texture2D::upload(const std::optional<ImageViewDesc> &view) {
   if (data.channels == 0 || data.channels > unorm.size() ||
       (imageDesc.format != unorm[data.channels - 1] &&
        imageDesc.format != srgb[data.channels - 1])) {
-    VULKGRAPH_RES_ERROR("Texture2D pixel channels do not match the image format");
+    VULKGRAPH_RES_ERROR(
+        "Texture2D pixel channels do not match the image format");
   }
   imageDesc.width = data.width;
   imageDesc.height = data.height;
@@ -141,22 +142,25 @@ void Texture2D::barrier(const Image &image, VkCommandBuffer commands,
         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
     break;
   default:
-    VULKGRAPH_RES_ERROR("Unsupported Texture2D layout: {}", static_cast<int>(target));
+    VULKGRAPH_RES_ERROR("Unsupported Texture2D layout: {}",
+                        static_cast<int>(target));
   }
   if ((desc.usage & usage) == 0) {
     VULKGRAPH_RES_ERROR("Texture2D usage does not support layout {}",
-                  static_cast<int>(target));
+                        static_cast<int>(target));
   }
   const auto queue = command_pool_.queueRole();
   if (queue == core::CommandQueueRole::Transfer &&
       stage != VK_PIPELINE_STAGE_TRANSFER_BIT) {
-    VULKGRAPH_RES_ERROR("Texture2D shader or attachment layout requires a graphics "
-                  "or compute queue");
+    VULKGRAPH_RES_ERROR(
+        "Texture2D shader or attachment layout requires a graphics "
+        "or compute queue");
   }
   if ((usage == VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ||
        usage == VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) &&
       queue != core::CommandQueueRole::Graphics) {
-    VULKGRAPH_RES_ERROR("Texture2D attachment layout requires a graphics queue");
+    VULKGRAPH_RES_ERROR(
+        "Texture2D attachment layout requires a graphics queue");
   }
 
   VkImageMemoryBarrier barrier{};

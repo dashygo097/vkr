@@ -22,17 +22,19 @@ void Instance::update(const InstanceDesc &desc) {
     VULKGRAPH_CORE_ERROR("Instance is already initialized");
   }
   VULKGRAPH_CORE_DEBUG("Creating Vulkan Instance: {} ({}.{}.{})", desc.name,
-                 VK_VERSION_MAJOR(desc.version), VK_VERSION_MINOR(desc.version),
-                 VK_VERSION_PATCH(desc.version));
+                       VK_VERSION_MAJOR(desc.version),
+                       VK_VERSION_MINOR(desc.version),
+                       VK_VERSION_PATCH(desc.version));
   VULKGRAPH_CORE_DEBUG("Requested Vulkan API version: {}.{}.{}",
-                 VK_API_VERSION_MAJOR(desc.apiVersion),
-                 VK_API_VERSION_MINOR(desc.apiVersion),
-                 VK_API_VERSION_PATCH(desc.apiVersion));
+                       VK_API_VERSION_MAJOR(desc.apiVersion),
+                       VK_API_VERSION_MINOR(desc.apiVersion),
+                       VK_API_VERSION_PATCH(desc.apiVersion));
 
   if (!desc.isValid()) {
-    VULKGRAPH_CORE_ERROR("Invalid instance descriptor: provide an application name, "
-                   "a nonzero application version, and Vulkan API version "
-                   "1.2 or later with variant 0");
+    VULKGRAPH_CORE_ERROR(
+        "Invalid instance descriptor: provide an application name, "
+        "a nonzero application version, and Vulkan API version "
+        "1.2 or later with variant 0");
   }
 
   const auto enumerateInstanceVersion =
@@ -45,14 +47,15 @@ void Instance::update(const InstanceDesc &desc) {
   const auto versionResult = enumerateInstanceVersion(&loaderVersion);
   if (versionResult != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to query Vulkan loader version. VkResult: {}",
-                   static_cast<int>(versionResult));
+                         static_cast<int>(versionResult));
   }
   if (VK_API_VERSION_VARIANT(loaderVersion) != 0 ||
       loaderVersion < VK_API_VERSION_1_2) {
-    VULKGRAPH_CORE_ERROR("VulkGraph requires a Vulkan 1.2 or later loader; found {}.{}.{}",
-                   VK_API_VERSION_MAJOR(loaderVersion),
-                   VK_API_VERSION_MINOR(loaderVersion),
-                   VK_API_VERSION_PATCH(loaderVersion));
+    VULKGRAPH_CORE_ERROR(
+        "VulkGraph requires a Vulkan 1.2 or later loader; found {}.{}.{}",
+        VK_API_VERSION_MAJOR(loaderVersion),
+        VK_API_VERSION_MINOR(loaderVersion),
+        VK_API_VERSION_PATCH(loaderVersion));
   }
 
   querySupport();
@@ -62,7 +65,7 @@ void Instance::update(const InstanceDesc &desc) {
 #ifndef NDEBUG
   if (!hasExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME)) {
     VULKGRAPH_CORE_WARN("{} is not available; debug messenger disabled",
-                  VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+                        VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
   }
 #endif
 
@@ -124,7 +127,7 @@ void Instance::update(const InstanceDesc &desc) {
   const auto result = vkCreateInstance(&createInfo, nullptr, &instance);
   if (result != VK_SUCCESS) {
     VULKGRAPH_CORE_ERROR("Failed to create Vulkan instance. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 
 #ifndef NDEBUG
@@ -183,7 +186,7 @@ void Instance::resolveExtensions(const InstanceDesc &desc) {
     const auto extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
     if (!extensions || extensionCount == 0) {
       VULKGRAPH_CORE_ERROR("Failed to query SDL Vulkan extensions: {}",
-                     SDL_GetError());
+                           SDL_GetError());
     }
 #elif defined(VULKGRAPH_WINDOW_BACKEND_GLFW)
     const auto extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
@@ -219,8 +222,8 @@ void Instance::resolveExtensions(const InstanceDesc &desc) {
 
   for (const auto &extension : platformRequiredExtensions) {
     if (!supportsExtension(extension)) {
-      VULKGRAPH_CORE_ERROR("Required Apple instance extension is not available: {}",
-                     extension);
+      VULKGRAPH_CORE_ERROR(
+          "Required Apple instance extension is not available: {}", extension);
     }
 
     if (std::find(enabled_extensions_.begin(), enabled_extensions_.end(),
@@ -233,7 +236,7 @@ void Instance::resolveExtensions(const InstanceDesc &desc) {
   for (const auto &extension : desc.requiredExtensions) {
     if (!supportsExtension(extension)) {
       VULKGRAPH_CORE_ERROR("Required instance extension is not available: {}",
-                     extension);
+                           extension);
     }
 
     if (std::find(enabled_extensions_.begin(), enabled_extensions_.end(),
@@ -245,7 +248,7 @@ void Instance::resolveExtensions(const InstanceDesc &desc) {
   for (const auto &extension : desc.optionalExtensions) {
     if (!supportsExtension(extension)) {
       VULKGRAPH_CORE_WARN("Optional instance extension is not available: {}",
-                    extension);
+                          extension);
       continue;
     }
 
@@ -273,8 +276,9 @@ void Instance::resolveLayers() {
   if (supportsLayer(validationLayer)) {
     enabled_layers_.push_back(validationLayer);
   } else {
-    VULKGRAPH_CORE_WARN("validation layers requested, but not available; continuing "
-                  "without validation layers");
+    VULKGRAPH_CORE_WARN(
+        "validation layers requested, but not available; continuing "
+        "without validation layers");
   }
 #endif
 }

@@ -10,7 +10,8 @@ Presentation::Presentation(Executor &executor, const core::Swapchain &swapchain)
   const auto &device = executor_.device();
   if (!(executor_.queueFlags() & VK_QUEUE_GRAPHICS_BIT) ||
       !device.supportsPresent() || swapchain_.imageCount() == 0) {
-    VULKGRAPH_EXEC_ERROR("Presentation requires a graphics queue and a swapchain");
+    VULKGRAPH_EXEC_ERROR(
+        "Presentation requires a graphics queue and a swapchain");
   }
 
   image_available_.reserve(executor_.framesInFlight());
@@ -32,7 +33,8 @@ Presentation::~Presentation() {
 
 auto Presentation::acquire(uint64_t timeout) -> VkResult {
   if (image_index_) {
-    VULKGRAPH_EXEC_ERROR("Present the acquired image before acquiring another one");
+    VULKGRAPH_EXEC_ERROR(
+        "Present the acquired image before acquiring another one");
   }
   executor_.waitForFrame();
   uint32_t index = 0;

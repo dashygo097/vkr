@@ -20,8 +20,8 @@ template <typename T> void store(std::byte *destination, T value) {
 template <typename T> auto integer(float value) -> T {
   if (static_cast<double>(value) < std::numeric_limits<T>::lowest() ||
       static_cast<double>(value) > std::numeric_limits<T>::max()) {
-    VULKGRAPH_SCENE_ERROR("Imported vertex value {} exceeds the integer format range",
-                    value);
+    VULKGRAPH_SCENE_ERROR(
+        "Imported vertex value {} exceeds the integer format range", value);
   }
   return static_cast<T>(value);
 }
@@ -38,7 +38,8 @@ void VertexImporter::update(const VertexImportDesc &desc) {
       [](const auto &input) -> bool { return input.binding == 0; });
   if (binding == desc.input.bindings.end() ||
       binding->inputRate != VK_VERTEX_INPUT_RATE_VERTEX) {
-    VULKGRAPH_SCENE_ERROR("Vertex import requires a per-vertex stream at binding 0");
+    VULKGRAPH_SCENE_ERROR(
+        "Vertex import requires a per-vertex stream at binding 0");
   }
   for (const auto &mapping : desc.attributes) {
     const auto location = mapping.first;
@@ -57,8 +58,8 @@ void VertexImporter::update(const VertexImportDesc &desc) {
                        return input.location == location && input.binding == 0;
                      });
     if (attribute == desc.input.attributes.end()) {
-      VULKGRAPH_SCENE_ERROR("Vertex import location {} is missing from binding 0",
-                      location);
+      VULKGRAPH_SCENE_ERROR(
+          "Vertex import location {} is missing from binding 0", location);
     }
   }
   auto next = desc;
@@ -69,8 +70,9 @@ void VertexImporter::update(const VertexImportDesc &desc) {
 void VertexImporter::pack(const std::vector<util::ObjVertex> &source,
                           std::byte *destination, size_t stride) const {
   if (stride != stride_) {
-    VULKGRAPH_SCENE_ERROR("Vertex import stride {} does not match vertex size {}",
-                    stride_, stride);
+    VULKGRAPH_SCENE_ERROR(
+        "Vertex import stride {} does not match vertex size {}", stride_,
+        stride);
   }
   enum class Encoding { Float, UNorm, SNorm, UInt, SInt };
   for (const auto &attribute : desc_.input.attributes) {
@@ -82,7 +84,7 @@ void VertexImporter::pack(const std::vector<util::ObjVertex> &source,
     if (attribute.format < VK_FORMAT_R8_UNORM ||
         attribute.format > VK_FORMAT_R64G64B64A64_SFLOAT) {
       VULKGRAPH_SCENE_ERROR("Unsupported vertex import format {}",
-                      static_cast<int>(attribute.format));
+                            static_cast<int>(attribute.format));
     }
     const auto format = static_cast<vk::Format>(attribute.format);
     const auto components = vk::componentCount(format);
@@ -90,7 +92,8 @@ void VertexImporter::pack(const std::vector<util::ObjVertex> &source,
     const std::string_view numeric = vk::componentNumericFormat(format, 0);
     if (vk::packed(format) != 0 || components == 0 || components > 4 ||
         (bits != 8 && bits != 16 && bits != 32 && bits != 64)) {
-      VULKGRAPH_SCENE_ERROR("Vertex import requires unpacked numeric components");
+      VULKGRAPH_SCENE_ERROR(
+          "Vertex import requires unpacked numeric components");
     }
 
     Encoding encoding;
@@ -105,8 +108,9 @@ void VertexImporter::pack(const std::vector<util::ObjVertex> &source,
     } else if (numeric == "SINT" && bits <= 32) {
       encoding = Encoding::SInt;
     } else {
-      VULKGRAPH_SCENE_ERROR("Unsupported vertex import numeric format {} / {} bits",
-                      numeric, bits);
+      VULKGRAPH_SCENE_ERROR(
+          "Unsupported vertex import numeric format {} / {} bits", numeric,
+          bits);
     }
 
     const size_t componentBytes = bits / 8;

@@ -25,11 +25,12 @@ void Cubemap::create() {
   if (target != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
       target != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
     VULKGRAPH_RES_ERROR("Cubemap requires SHADER_READ_ONLY_OPTIMAL or "
-                  "TRANSFER_DST_OPTIMAL layout");
+                        "TRANSFER_DST_OPTIMAL layout");
   }
   if (target == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
       command_pool_.queueRole() == core::CommandQueueRole::Transfer) {
-    VULKGRAPH_RES_ERROR("Cubemap shader layout requires a graphics or compute queue");
+    VULKGRAPH_RES_ERROR(
+        "Cubemap shader layout requires a graphics or compute queue");
   }
 
   std::array<util::ImageData, 6> faces{};
@@ -39,9 +40,10 @@ void Cubemap::create() {
     if (data.width != data.height || data.width != faces.front().width ||
         data.height != faces.front().height ||
         data.channels != faces.front().channels) {
-      VULKGRAPH_RES_ERROR("Cubemap face '{}' must be square with matching dimensions "
-                    "and channels",
-                    desc_.facePaths[face]);
+      VULKGRAPH_RES_ERROR(
+          "Cubemap face '{}' must be square with matching dimensions "
+          "and channels",
+          desc_.facePaths[face]);
     }
   }
   const auto &first = faces.front();

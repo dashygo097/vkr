@@ -1,6 +1,9 @@
 #include "vulkgraph/ui/ui.hh"
+#include "shaders/ui.frag.hh"
+#include "shaders/ui.vert.hh"
 #include "vulkgraph/exec/graph.hh"
 #include "vulkgraph/logger.hh"
+#include "vulkgraph/util/compiler.hh"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -210,6 +213,23 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &colorFormat;
 
+    if (vertex_spirv_.empty()) {
+      const auto vertex = util::GlslCompileDesc::glslSource(
+          shaderc_glsl_vertex_shader, shaders::ui_vert, "ui.vert");
+      const auto fragment = util::GlslCompileDesc::glslSource(
+          shaderc_glsl_fragment_shader, shaders::ui_frag, "ui.frag");
+
+      auto compiledVertex = util::ShaderCompiler::compileGlsl(vertex);
+      auto compiledFragment = util::ShaderCompiler::compileGlsl(fragment);
+      if (!compiledVertex || !compiledFragment) {
+        VULKGRAPH_UI_ERROR("Failed to compile the UI shader: {}",
+                           compiledVertex ? compiledFragment.error
+                                          : compiledVertex.error);
+      }
+      vertex_spirv_ = std::move(compiledVertex.spv);
+      fragment_spirv_ = std::move(compiledFragment.spv);
+    }
+
     ImGui_ImplVulkan_InitInfo initInfo{};
     initInfo.ApiVersion = device_.apiVersion();
     initInfo.UseDynamicRendering = true;
@@ -226,6 +246,16 @@ void UI::configureRenderer(VkFormat colorFormat, uint32_t framesInFlight) {
     initInfo.ImageCount = std::max(2U, framesInFlight);
     initInfo.CheckVkResultFn = checkVkResult;
     initInfo.PipelineInfoMain = pipelineInfo;
+    initInfo.CustomShaderVertCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = vertex_spirv_.size() * sizeof(uint32_t),
+        .pCode = vertex_spirv_.data(),
+    };
+    initInfo.CustomShaderFragCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = fragment_spirv_.size() * sizeof(uint32_t),
+        .pCode = fragment_spirv_.data(),
+    };
 
     if (!ImGui_ImplVulkan_Init(&initInfo)) {
       VULKGRAPH_UI_ERROR("Failed to initialize the ImGui Vulkan backend");
@@ -329,7 +359,7 @@ void UI::destroy() noexcept {
 void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer) {
   if (frameIndex >= frames_in_flight_) {
     VULKGRAPH_UI_ERROR("UI prepared with invalid state or frame index {}",
-                 frameIndex);
+                       frameIndex);
   }
   ImGui::SetCurrentContext(context_.get());
   fps_panel_->sampleFrame();

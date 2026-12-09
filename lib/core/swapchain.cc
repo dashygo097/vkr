@@ -151,7 +151,8 @@ void Swapchain::create(VkExtent2D requestedExtent) {
       chooseSwapPresentMode(presentModes, desc_.presentMode);
   const auto extent = chooseSwapExtent(requestedExtent, capabilities);
   if (extent.width == 0 || extent.height == 0) {
-    VULKGRAPH_CORE_ERROR("Cannot create a swapchain for a zero-sized framebuffer");
+    VULKGRAPH_CORE_ERROR(
+        "Cannot create a swapchain for a zero-sized framebuffer");
   }
 
   uint32_t imageCount =

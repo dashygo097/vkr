@@ -1,4 +1,6 @@
 #include "texture_preview.hh"
+#include "shaders/ui.frag.hh"
+#include "shaders/ui.vert.hh"
 #include "panel_text.hh"
 #include "vulkgraph/logger.hh"
 #include <algorithm>
@@ -13,70 +15,6 @@
 
 namespace vulkgraph::ui {
 namespace {
-
-constexpr auto VertexShader = R"glsl(
-#version 450
-layout(location = 0) in vec2 position;
-layout(location = 1) in vec2 uv;
-layout(location = 0) out vec2 texCoord;
-layout(push_constant) uniform Projection { vec2 scale; vec2 translate; } projection;
-void main() {
-  texCoord = uv;
-  gl_Position = vec4(position * projection.scale + projection.translate, 0, 1);
-}
-)glsl";
-
-constexpr auto FragmentShader = R"glsl(
-#version 450
-layout(set = 0, binding = 0) uniform sampler2D image;
-layout(set = 1, binding = 0, std140) uniform Display {
-  int channel;
-  int depth;
-  int toneMap;
-  int encodeSrgb;
-  float exposure;
-  float depthMin;
-  float depthMax;
-  float padding;
-} display;
-layout(location = 0) in vec2 texCoord;
-layout(location = 0) out vec4 outColor;
-
-vec3 encode(vec3 v) {
-  return mix(1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055,
-             12.92 * v, lessThanEqual(v, vec3(0.0031308)));
-}
-vec3 decode(vec3 v) {
-  return mix(pow((v + 0.055) / 1.055, vec3(2.4)),
-             v / 12.92, lessThanEqual(v, vec3(0.04045)));
-}
-void main() {
-  vec4 value = textureLod(image, texCoord, 0);
-  if (any(isnan(value)) || any(isinf(value))) {
-    outColor = vec4(1, 0, 1, 1);
-    return;
-  }
-  if (display.depth != 0) {
-    value = vec4(vec3(clamp((value.r - display.depthMin) /
-                       max(display.depthMax - display.depthMin, 1e-7), 0, 1)), 1);
-  } else if (display.channel == 5) {
-    value = vec4(vec3(clamp(value.a, 0, 1)), 1);
-  } else {
-    value.rgb = max(value.rgb * exp2(display.exposure), vec3(0));
-    if (display.toneMap != 0)
-      value.rgb = value.rgb / (vec3(1) + value.rgb);
-    if (display.channel >= 2)
-      value = vec4(vec3(value[display.channel - 2]), 1);
-    else if (display.channel == 1)
-      value.a = 1;
-  }
-  if (display.encodeSrgb > 0)
-    value.rgb = encode(max(value.rgb, vec3(0)));
-  else if (display.encodeSrgb < 0)
-    value.rgb = decode(clamp(value.rgb, 0, 1));
-  outColor = vec4(value.rgb, clamp(value.a, 0, 1));
-}
-)glsl";
 
 // Readback is deliberately limited to unpacked formats. Compressed/packed
 // images are still viewable, but are not misinterpreted as RGBA byte arrays.
@@ -314,14 +252,19 @@ void TexturePreview::createPipeline() {
   pipe::VertexInputDesc input{};
   input.binding<ImDrawVert>(0)
       .attribute(0, VK_FORMAT_R32G32_SFLOAT, offsetof(ImDrawVert, pos))
-      .attribute(1, VK_FORMAT_R32G32_SFLOAT, offsetof(ImDrawVert, uv));
+      .attribute(1, VK_FORMAT_R32G32_SFLOAT, offsetof(ImDrawVert, uv))
+      .attribute(2, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ImDrawVert, col));
+
+  auto fragment = res::ShaderModuleDesc::fragmentGlslSource(
+      shaders::ui_frag, "ui.frag (preview)");
+  fragment.glslCompile.macros.emplace_back("VULKGRAPH_UI_PREVIEW", "1");
+
   auto desc =
       pipe::GraphicsPipelineDesc::fullscreen("Inspector preview")
           .vertexInputDesc(std::move(input))
           .vertexShader(res::ShaderModuleDesc::vertexGlslSource(
-              VertexShader, "inspector_preview.vert"))
-          .fragmentShader(res::ShaderModuleDesc::fragmentGlslSource(
-              FragmentShader, "inspector_preview.frag"))
+              shaders::ui_vert, "ui.vert"))
+          .fragmentShader(std::move(fragment))
           .descriptorSetLayout(image_sets_.front().layout())
           .descriptorSetLayout(parameter_sets_.front().layout())
           // Keep set 0 and push constants compatible with ImGui.

@@ -11,7 +11,8 @@ void DescriptorPool::create() {
   destroy();
 
   if (desc_.maxSets == 0) {
-    VULKGRAPH_PIPE_TRACE("Descriptor pool creation skipped because maxSets is 0");
+    VULKGRAPH_PIPE_TRACE(
+        "Descriptor pool creation skipped because maxSets is 0");
     return;
   }
 
@@ -24,12 +25,12 @@ void DescriptorPool::create() {
   for (const auto &poolSize : desc_.poolSizes) {
     if (poolSize.descriptorCount == 0) {
       VULKGRAPH_PIPE_ERROR("Descriptor pool size for type {} has zero count",
-                     static_cast<int>(poolSize.type));
+                           static_cast<int>(poolSize.type));
     }
   }
 
   VULKGRAPH_PIPE_DEBUG("Creating descriptor pool(maxSets={}, poolSizes={})",
-                 desc_.maxSets, desc_.poolSizes.size());
+                       desc_.maxSets, desc_.poolSizes.size());
 
   VkDescriptorPoolCreateInfo poolInfo{};
   poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -43,7 +44,7 @@ void DescriptorPool::create() {
 
   if (result != VK_SUCCESS) {
     VULKGRAPH_PIPE_ERROR("Failed to create descriptor pool. VkResult: {}",
-                   static_cast<int>(result));
+                         static_cast<int>(result));
   }
 
   VULKGRAPH_PIPE_DEBUG("Descriptor pool created successfully.");
@@ -64,13 +65,16 @@ void DescriptorPool::update(const DescriptorPoolDesc &desc) {
 auto DescriptorPool::allocate(const DescriptorSetDesc &desc, uint32_t count)
     -> std::vector<DescriptorSet> {
   if (!valid()) {
-    VULKGRAPH_PIPE_ERROR("Cannot allocate descriptor sets without a valid pool");
+    VULKGRAPH_PIPE_ERROR(
+        "Cannot allocate descriptor sets without a valid pool");
   }
   if (count == 0 || count > desc_.maxSets) {
-    VULKGRAPH_PIPE_ERROR("Descriptor set count must be nonzero and fit the pool");
+    VULKGRAPH_PIPE_ERROR(
+        "Descriptor set count must be nonzero and fit the pool");
   }
   if ((desc_.flags & VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT) == 0) {
-    VULKGRAPH_PIPE_ERROR("DescriptorSet requires a pool supporting individual frees");
+    VULKGRAPH_PIPE_ERROR(
+        "DescriptorSet requires a pool supporting individual frees");
   }
   std::vector<DescriptorSet> sets{};
   sets.reserve(count);

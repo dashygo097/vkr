@@ -16,8 +16,8 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
       &stbi_image_free};
   if (!pixels || width <= 0 || height <= 0 || channels <= 0) {
     VULKGRAPH_UTIL_ERROR("Failed to decode image '{}': {}", path.string(),
-                   stbi_failure_reason() ? stbi_failure_reason()
-                                         : "invalid dimensions");
+                         stbi_failure_reason() ? stbi_failure_reason()
+                                               : "invalid dimensions");
   }
 
   ImageData result{};
@@ -29,7 +29,8 @@ auto loadImage(const std::filesystem::path &path, bool forceRgba) -> ImageData {
       uint64_t{result.width} * result.height * result.channels;
 
   if (size > std::numeric_limits<size_t>::max()) {
-    VULKGRAPH_UTIL_ERROR("Image '{}' exceeds addressable memory", path.string());
+    VULKGRAPH_UTIL_ERROR("Image '{}' exceeds addressable memory",
+                         path.string());
   }
 
   result.pixels.assign(pixels.get(), pixels.get() + static_cast<size_t>(size));

@@ -15,7 +15,8 @@ ComputePipeline::Version::Version(const core::Device &device,
     : device_(device) {
   if (vkCreatePipelineLayout(device_.device(), &layoutInfo, nullptr,
                              &layout_) != VK_SUCCESS) {
-    VULKGRAPH_PIPE_ERROR("Failed to create compute pipeline layout for '{}'", name);
+    VULKGRAPH_PIPE_ERROR("Failed to create compute pipeline layout for '{}'",
+                         name);
   }
 
   pipelineInfo.layout = layout_;
@@ -58,8 +59,9 @@ auto ComputePipeline::update(const ComputePipelineDesc &desc) -> bool {
   nextShaderModule->update(shaderDesc);
 
   if (!nextShaderModule->valid()) {
-    VULKGRAPH_PIPE_ERROR("Failed to create compute shader module for pipeline '{}'",
-                   nextDesc.name);
+    VULKGRAPH_PIPE_ERROR(
+        "Failed to create compute shader module for pipeline '{}'",
+        nextDesc.name);
   }
 
   VkPipelineShaderStageCreateInfo shaderStage{};

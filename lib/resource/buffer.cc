@@ -89,7 +89,8 @@ void Buffer::create(VkDeviceSize size, VkBufferUsageFlags usage,
 void Buffer::update(VkDeviceSize size, VkBufferUsageFlags usage,
                     VkMemoryPropertyFlags properties, bool mapOnCreate) {
   if (mapOnCreate && (properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0) {
-    VULKGRAPH_RES_ERROR("Mapped buffer configuration requires HOST_VISIBLE memory");
+    VULKGRAPH_RES_ERROR(
+        "Mapped buffer configuration requires HOST_VISIBLE memory");
   }
 
   Buffer next{device_};
@@ -146,7 +147,8 @@ void Buffer::unmap() noexcept {
 void Buffer::write(const void *data, VkDeviceSize size, VkDeviceSize offset) {
   if (data == nullptr || size == 0 || size == VK_WHOLE_SIZE ||
       size > std::numeric_limits<size_t>::max()) {
-    VULKGRAPH_RES_ERROR("Buffer write requires data and an explicit nonzero size");
+    VULKGRAPH_RES_ERROR(
+        "Buffer write requires data and an explicit nonzero size");
   }
 
   const bool alreadyMapped = mapped_ != nullptr;
@@ -168,7 +170,8 @@ void Buffer::write(const void *data, VkDeviceSize size, VkDeviceSize offset) {
 void Buffer::read(void *data, VkDeviceSize size, VkDeviceSize offset) {
   if (data == nullptr || size == 0 || size == VK_WHOLE_SIZE ||
       size > std::numeric_limits<size_t>::max()) {
-    VULKGRAPH_RES_ERROR("Buffer read requires data and an explicit nonzero size");
+    VULKGRAPH_RES_ERROR(
+        "Buffer read requires data and an explicit nonzero size");
   }
 
   const bool alreadyMapped = isMapped();

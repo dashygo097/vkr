@@ -7,9 +7,8 @@
 
 namespace vulkgraph::exec {
 
-UiPass::UiPass(std::string name, Executor &executor,
-               const core::Device &device, const Presentation &presentation,
-               ui::UI &ui)
+UiPass::UiPass(std::string name, Executor &executor, const core::Device &device,
+               const Presentation &presentation, ui::UI &ui)
     : Pass(std::move(name)), executor_(executor), presentation_(presentation),
       ui_(ui), target_(device, presentation.swapchain()),
       descriptor_pool_(device) {}
@@ -20,8 +19,8 @@ void UiPass::update(const UiPassDesc &desc) {
   ensureConfigurable();
   if (created_) {
     VULKGRAPH_EXEC_ERROR("UiPass '{}' must be destroyed before updating its "
-                   "configuration",
-                   name());
+                         "configuration",
+                         name());
   }
 
   pipe::DescriptorSetDesc layout;
@@ -40,7 +39,8 @@ void UiPass::update(const UiPassDesc &desc) {
 
 void UiPass::create() {
   if (descriptor_sets_.empty()) {
-    VULKGRAPH_EXEC_ERROR("UiPass '{}' must be configured before create", name());
+    VULKGRAPH_EXEC_ERROR("UiPass '{}' must be configured before create",
+                         name());
   }
 
   if (!descriptor_pool_.valid()) {

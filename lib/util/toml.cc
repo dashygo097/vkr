@@ -14,7 +14,7 @@ auto loadTomlFile(const std::filesystem::path &path)
     return toml::parse_file(path.string());
   } catch (const toml::parse_error &error) {
     VULKGRAPH_UTIL_WARN("Failed to parse TOML file '{}': {}", path.string(),
-                  error.description());
+                        error.description());
     return std::nullopt;
   }
 }
@@ -31,8 +31,9 @@ auto saveTomlFile(const std::filesystem::path &path, const toml::table &data)
 
   std::error_code error;
   if (!std::filesystem::create_directory(staging, error)) {
-    VULKGRAPH_UTIL_WARN("Failed to create staging directory for TOML file '{}': {}",
-                  path.string(), error ? error.message() : "directory exists");
+    VULKGRAPH_UTIL_WARN(
+        "Failed to create staging directory for TOML file '{}': {}",
+        path.string(), error ? error.message() : "directory exists");
     return false;
   }
 
@@ -48,7 +49,7 @@ auto saveTomlFile(const std::filesystem::path &path, const toml::table &data)
 
   if (!saved) {
     VULKGRAPH_UTIL_WARN("Failed to save TOML file '{}': {}", path.string(),
-                  error ? error.message() : "write failed");
+                        error ? error.message() : "write failed");
   }
 
   std::error_code cleanupError;

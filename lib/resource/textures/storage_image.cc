@@ -10,7 +10,8 @@ StorageImage::StorageImage(const core::Device &device,
 
 void StorageImage::update(const StorageImageDesc &desc) {
   if (!desc.isValid()) {
-    VULKGRAPH_RES_ERROR("StorageImage requires a valid 2D storage image descriptor");
+    VULKGRAPH_RES_ERROR(
+        "StorageImage requires a valid 2D storage image descriptor");
   }
   auto &image = Texture::create(desc.image);
   if (desc.layout != VK_IMAGE_LAYOUT_UNDEFINED) {
@@ -50,21 +51,22 @@ void StorageImage::transition(Image &image, VkImageLayout target) {
     break;
   default:
     VULKGRAPH_RES_ERROR("Unsupported StorageImage layout: {}",
-                  static_cast<int>(target));
+                        static_cast<int>(target));
   }
   if ((image.desc().usage & usage) == 0) {
     VULKGRAPH_RES_ERROR("StorageImage usage does not support layout {}",
-                  static_cast<int>(target));
+                        static_cast<int>(target));
   }
   const auto queue = command_pool_.queueRole();
   if (queue == core::CommandQueueRole::Transfer &&
       stage != VK_PIPELINE_STAGE_TRANSFER_BIT) {
     VULKGRAPH_RES_ERROR("StorageImage shader or attachment layout requires a "
-                  "graphics or compute queue");
+                        "graphics or compute queue");
   }
   if (usage == VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT &&
       queue != core::CommandQueueRole::Graphics) {
-    VULKGRAPH_RES_ERROR("StorageImage attachment layout requires a graphics queue");
+    VULKGRAPH_RES_ERROR(
+        "StorageImage attachment layout requires a graphics queue");
   }
 
   auto commands = command_pool_.allocate();

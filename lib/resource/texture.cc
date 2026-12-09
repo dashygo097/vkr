@@ -14,8 +14,9 @@ void Texture::destroy() noexcept {
 auto Texture::create(const ImageDesc &desc,
                      const std::optional<ImageViewDesc> &view) -> Image & {
   if (!desc.isValid() || desc.layout != VK_IMAGE_LAYOUT_UNDEFINED) {
-    VULKGRAPH_RES_ERROR("Texture creation requires a valid image with UNDEFINED "
-                  "initial layout");
+    VULKGRAPH_RES_ERROR(
+        "Texture creation requires a valid image with UNDEFINED "
+        "initial layout");
   }
   Texture::destroy();
   try {
