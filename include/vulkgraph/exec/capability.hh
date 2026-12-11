@@ -29,6 +29,7 @@ public:
 
   [[nodiscard]] virtual auto target(uint32_t frameIndex) const
       -> const pipe::OffscreenTarget & = 0;
+  virtual void resize(VkExtent2D) {}
 };
 
 class DescriptorSetsCapability {

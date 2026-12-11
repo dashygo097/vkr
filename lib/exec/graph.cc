@@ -14,7 +14,8 @@
 
 namespace vulkgraph::exec {
 
-Graph::Graph(Executor &executor) : executor_(executor) {}
+Graph::Graph(Executor &executor, VkExtent2D framebuffer)
+    : executor_(executor), framebuffer_(framebuffer) {}
 
 Graph::~Graph() { destroy(); }
 
@@ -63,7 +64,9 @@ auto Graph::compute(std::string name, const ComputePassDesc &desc)
 
 auto Graph::raster(std::string name, const RasterPassDesc &desc)
     -> RasterPass & {
-  return addConfiguredPass<RasterPass>(std::move(name), desc, executor_,
+  auto resolved = desc;
+  resolved.target = desc.target.resolve(framebuffer_);
+  return addConfiguredPass<RasterPass>(std::move(name), resolved, executor_,
                                        executor_.device());
 }
 
@@ -83,7 +86,9 @@ auto Graph::overlay(std::string name, const Pass &source,
 
 auto Graph::fullscreen(std::string name, const FullscreenPassDesc &desc)
     -> FullscreenPass & {
-  return addConfiguredPass<FullscreenPass>(std::move(name), desc, executor_,
+  auto resolved = desc;
+  resolved.target = desc.target.resolve(framebuffer_);
+  return addConfiguredPass<FullscreenPass>(std::move(name), resolved, executor_,
                                            executor_.device());
 }
 
@@ -329,33 +334,7 @@ void Graph::create() {
       attempted++;
       auto &pass = *passes_[index];
       pass.create();
-      for (auto input = sampled_targets_.lower_bound({index, 0, 0});
-           input != sampled_targets_.end() &&
-           std::get<0>(input->first) == index;
-           ++input) {
-        const auto &[consumer, set, binding] = input->first;
-        const auto &[producer, aspect] = input->second;
-        const auto &source = *passes_[producer];
-        const auto target = source.capability<RenderTargetCapability>();
-        const auto descriptors = pass.capability<DescriptorSetsCapability>();
-        if (!target || !descriptors) {
-          VULKGRAPH_EXEC_ERROR(
-              "Sampled target '{}' is unavailable for pass '{}'", source.name(),
-              pass.name());
-        }
-        for (uint32_t frame = 0; frame < executor_.framesInFlight(); ++frame) {
-          const auto &output = target->get().target(frame);
-          const auto &attachment = aspect == VK_IMAGE_ASPECT_COLOR_BIT
-                                       ? output.color()
-                                       : output.depthStencil();
-          if ((attachment.aspects() & aspect) == 0) {
-            VULKGRAPH_EXEC_ERROR("Pass '{}' lacks the sampled image aspect",
-                                 source.name());
-          }
-          descriptors->get().descriptorSets(frame).at(set).texture(binding,
-                                                                   attachment);
-        }
-      }
+      bindAttachments(index);
     }
   } catch (...) {
     while (attempted > 0) {
@@ -365,6 +344,63 @@ void Graph::create() {
   }
 
   state_ = State::Created;
+}
+
+void Graph::bindAttachments(size_t consumerIndex) {
+  for (auto input = sampled_targets_.lower_bound({consumerIndex, 0, 0});
+       input != sampled_targets_.end() &&
+       std::get<0>(input->first) == consumerIndex;
+       ++input) {
+    const auto &[consumer, set, binding] = input->first;
+    auto &pass = *passes_[consumer];
+    const auto &[producer, aspect] = input->second;
+    const auto &source = *passes_[producer];
+    const auto target = source.capability<RenderTargetCapability>();
+    const auto descriptors = pass.capability<DescriptorSetsCapability>();
+    if (!target || !descriptors) {
+      VULKGRAPH_EXEC_ERROR("Sampled target '{}' is unavailable for pass '{}'",
+                           source.name(), pass.name());
+    }
+    for (uint32_t frame = 0; frame < executor_.framesInFlight(); ++frame) {
+      const auto &output = target->get().target(frame);
+      const auto &attachment = aspect == VK_IMAGE_ASPECT_COLOR_BIT
+                                   ? output.color()
+                                   : output.depthStencil();
+      if ((attachment.aspects() & aspect) == 0) {
+        VULKGRAPH_EXEC_ERROR("Pass '{}' lacks the sampled image aspect",
+                             source.name());
+      }
+      descriptors->get().descriptorSets(frame).at(set).texture(binding,
+                                                               attachment);
+    }
+  }
+}
+
+void Graph::refresh() {
+  for (const auto index : ordered_passes_) {
+    bindAttachments(index);
+  }
+}
+
+void Graph::resize(VkExtent2D framebuffer) {
+  if (state_ != State::Created || framebuffer.width == 0 ||
+      framebuffer.height == 0) {
+    VULKGRAPH_EXEC_ERROR(
+        "Graph resize requires a created graph and a drawable framebuffer");
+  }
+  try {
+    for (const auto index : ordered_passes_) {
+      if (const auto target =
+              passes_[index]->capability<RenderTargetCapability>()) {
+        target->get().resize(framebuffer);
+      }
+    }
+  } catch (...) {
+    refresh();
+    throw;
+  }
+  framebuffer_ = framebuffer;
+  refresh();
 }
 
 void Graph::destroy() noexcept {

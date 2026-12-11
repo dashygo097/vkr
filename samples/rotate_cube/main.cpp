@@ -13,7 +13,7 @@ using namespace vulkgraph::res;
 using namespace vulkgraph::pipe;
 using namespace vulkgraph::scene;
 
-struct UniformObject {
+struct Uniform3DObject {
   alignas(16) glm::mat4 model;
   alignas(16) glm::mat4 view;
   alignas(16) glm::mat4 proj;
@@ -93,7 +93,7 @@ auto main(int, char **) -> int {
   std::vector<UniformBuffer> uniforms;
   uniforms.reserve(MAX_FRAMES_IN_FLIGHT);
   for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
-    uniforms.emplace_back(device, sizeof(UniformObject));
+    uniforms.emplace_back(device, sizeof(Uniform3DObject));
   }
 
   // render graph
@@ -163,7 +163,7 @@ auto main(int, char **) -> int {
     }
     const auto frameSlot = executor.frameSlot();
 
-    UniformObject ubo{};
+    Uniform3DObject ubo{};
     ubo.model = glm::translate(glm::mat4{1.0f}, {0.0f, 0.0f, -4.0f});
     ubo.model = glm::rotate(ubo.model, timer.elapsedTime(),
                             glm::vec3{0.0f, 1.0f, 0.0f});

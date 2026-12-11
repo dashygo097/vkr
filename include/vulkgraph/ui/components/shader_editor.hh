@@ -21,7 +21,6 @@ struct ShaderEditorFileState {
   std::filesystem::file_time_type write_time{};
   std::string disk_text{};
   std::string synced_text{};
-  std::string valid_text{};
   bool file_backed{false};
   bool conflict{false};
 };
@@ -68,6 +67,7 @@ private:
   // state
   std::string selected_pass_name_{};
   std::string loaded_target_key_{};
+  uint64_t loaded_revision_{0};
   std::string status_message_{};
   bool status_is_error_{false};
   int active_tab_{0};
@@ -87,7 +87,7 @@ private:
   void reloadFromPipeline();
   void reloadFromPipelineIfChanged();
   void refreshFileBackedShaders(const std::vector<PipelineTarget> &targets);
-  [[nodiscard]] auto applyToPipeline(bool saveFiles = true) -> bool;
+  [[nodiscard]] auto applyToPipeline(bool saveFiles) -> bool;
   void renderTargetSelector(const std::vector<PipelineTarget> &targets);
 
   // editor state
@@ -112,18 +112,9 @@ private:
       std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
           shader) -> std::string;
 
-  [[nodiscard]] static auto
-  shaderLabel(const pipe::GraphicsShaderStageDesc &shader,
-              const std::string &fallback) -> std::string;
-
   [[nodiscard]] static auto shaderPath(
       std::optional<std::reference_wrapper<const pipe::GraphicsShaderStageDesc>>
           shader) -> std::string;
-
-  [[nodiscard]] static auto
-  makeShaderModule(VkShaderStageFlagBits stage, std::string source,
-                   std::string label, std::string entryPoint, bool fileBacked)
-      -> res::ShaderModuleDesc;
 
   [[nodiscard]] static auto readTextFile(const std::string &path)
       -> std::string;

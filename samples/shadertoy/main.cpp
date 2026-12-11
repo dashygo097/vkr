@@ -51,8 +51,8 @@ private:
   [[nodiscard]] auto fullscreenDesc(const std::string &name,
                                     const std::string &fragmentShader,
                                     uint32_t channels) -> FullscreenPassDesc {
-    auto desc = FullscreenPassDesc::postProcess(name, swapchain().extent2D(),
-                                                VK_FORMAT_R16G16B16A16_SFLOAT);
+    auto desc =
+        FullscreenPassDesc::postProcess(name, VK_FORMAT_R16G16B16A16_SFLOAT);
     desc.uniform(0, 0);
     for (uint32_t channel = 0; channel < channels; ++channel) {
       desc.texture(0, channel + 1);

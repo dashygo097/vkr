@@ -15,10 +15,10 @@ RasterPass::~RasterPass() { destroy(); }
 
 void RasterPass::create() {
   validate(desc_);
-  for (const auto &[mesh, instances] : meshes_) {
+  for (const auto &[mesh, instances, firstInstance] : meshes_) {
     const auto &source = mesh.get();
-    source.validate(desc_.pipeline.vertexInput, instances,
-                    source.indexBuffer());
+    source.validate(desc_.pipeline.vertexInput, instances, source.indexBuffer(),
+                    firstInstance);
   }
 
   target_ = std::make_unique<pipe::OffscreenTarget>(device_);
@@ -67,9 +67,10 @@ void RasterPass::update(const RasterPassDesc &desc) {
         name());
   }
   validate(desc);
-  for (const auto &[mesh, instances] : meshes_) {
+  for (const auto &[mesh, instances, firstInstance] : meshes_) {
     const auto &source = mesh.get();
-    source.validate(desc.pipeline.vertexInput, instances, source.indexBuffer());
+    source.validate(desc.pipeline.vertexInput, instances, source.indexBuffer(),
+                    firstInstance);
   }
   const auto frames = executor_.framesInFlight();
   descriptor_sets_.clear();
@@ -85,19 +86,29 @@ void RasterPass::update(const RasterPassDesc &desc) {
   desc_ = desc;
 }
 
-auto RasterPass::mesh(const scene::IMesh &mesh, uint32_t instanceCount)
-    -> RasterPass & {
+void RasterPass::resize(VkExtent2D extent) {
+  if (!target_) {
+    VULKGRAPH_EXEC_ERROR("RasterPass '{}' must be created before resize",
+                         name());
+  }
+  target_->resize(extent);
+}
+
+auto RasterPass::mesh(const scene::IMesh &mesh, uint32_t instanceCount,
+                      uint32_t firstInstance) -> RasterPass & {
   const auto &input = pipeline_.valid() ? pipeline_.desc().vertexInput
                                         : desc_.pipeline.vertexInput;
-  mesh.validate(input, instanceCount, mesh.indexBuffer());
-  const auto existing = std::find_if(
-      meshes_.begin(), meshes_.end(), [&mesh](const auto &entry) -> bool {
-        return std::addressof(entry.first.get()) == std::addressof(mesh);
-      });
+  mesh.validate(input, instanceCount, mesh.indexBuffer(), firstInstance);
+  const auto existing =
+      std::find_if(meshes_.begin(), meshes_.end(),
+                   [&mesh, firstInstance](const auto &entry) -> bool {
+                     return &std::get<0>(entry).get() == &mesh &&
+                            std::get<2>(entry) == firstInstance;
+                   });
   if (existing == meshes_.end()) {
-    meshes_.push_back({std::cref(mesh), instanceCount});
+    meshes_.emplace_back(std::cref(mesh), instanceCount, firstInstance);
   } else {
-    existing->second = instanceCount;
+    std::get<1>(*existing) = instanceCount;
   }
   return *this;
 }
@@ -120,15 +131,15 @@ void RasterPass::record() {
                             nullptr);
   }
   const auto &input = pipeline_.desc().vertexInput;
-  for (const auto &[mesh, instances] : meshes_) {
+  for (const auto &[mesh, instances, firstInstance] : meshes_) {
     const auto &source = mesh.get();
     const auto indices = source.indexBuffer();
-    source.validate(input, instances, indices);
+    source.validate(input, instances, indices, firstInstance);
     for (const auto &binding : input.bindings) {
       executor_.bindVertexBuffer(binding.binding,
                                  source.stream(binding.binding)->get());
     }
-    executor_.drawIndexed(indices->get(), instances);
+    executor_.drawIndexed(indices->get(), instances, firstInstance);
   }
 
   executor_.endRendering();

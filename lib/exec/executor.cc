@@ -224,11 +224,12 @@ void Executor::beginRendering(const pipe::OffscreenTarget &target,
                        depthStencil, target.desc().depthClear, aspects);
 }
 
-void Executor::beginRendering(const pipe::SwapchainTarget &target,
+void Executor::beginRendering(pipe::SwapchainTarget &target,
                               uint32_t swapchainImageIndex) {
   const auto image = target.image(swapchainImageIndex);
   std::optional<std::reference_wrapper<const pipe::Attachment>> depthStencil;
   if (target.hasDepthStencil()) {
+    target.resize();
     depthStencil = std::cref(target.depthStencil());
   }
   beginTargetRendering(target.extent(), image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,

@@ -2,6 +2,7 @@
 
 #include "vulkgraph/core/device.hh"
 #include "vulkgraph/pipeline/attachment.hh"
+#include <algorithm>
 
 namespace vulkgraph::pipe {
 
@@ -10,12 +11,15 @@ struct OffscreenTargetDesc {
   std::optional<AttachmentDesc> depthStencil{};
   VkClearColorValue colorClear{{0.0f, 0.0f, 0.0f, 1.0f}};
   VkClearDepthStencilValue depthClear{1.0f, 0};
+  std::optional<uint32_t> framebufferDivisor{};
 
   [[nodiscard]] auto isValid() const noexcept -> bool;
   [[nodiscard]] auto extent() const noexcept -> VkExtent2D {
     return color ? color->extent
                  : (depthStencil ? depthStencil->extent : VkExtent2D{});
   }
+  [[nodiscard]] auto resolve(VkExtent2D framebuffer) const
+      -> OffscreenTargetDesc;
 
   [[nodiscard]] static auto colorOnly(VkExtent2D extent, VkFormat format)
       -> OffscreenTargetDesc;
@@ -37,6 +41,7 @@ public:
   auto operator=(const OffscreenTarget &) -> OffscreenTarget & = delete;
 
   void update(const OffscreenTargetDesc &desc);
+  void resize(VkExtent2D framebuffer);
   void destroy() noexcept;
 
   [[nodiscard]] auto desc() const noexcept -> const OffscreenTargetDesc & {
@@ -63,5 +68,66 @@ private:
   std::unique_ptr<Attachment> color_;
   std::unique_ptr<Attachment> depth_stencil_;
 };
+
+inline auto OffscreenTargetDesc::isValid() const noexcept -> bool {
+  if ((framebufferDivisor && *framebufferDivisor == 0) ||
+      (!color && !depthStencil) ||
+      (color && (!color->isValid() ||
+                 (color->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0)) ||
+      (depthStencil && (!depthStencil->isValid() ||
+                        (depthStencil->usage &
+                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0))) {
+    return false;
+  }
+  return !color || !depthStencil ||
+         (color->extent.width == depthStencil->extent.width &&
+          color->extent.height == depthStencil->extent.height);
+}
+
+inline auto OffscreenTargetDesc::resolve(VkExtent2D framebuffer) const
+    -> OffscreenTargetDesc {
+  auto desc = *this;
+  if (!framebufferDivisor) {
+    return desc;
+  }
+  VkExtent2D extent{};
+  if (*framebufferDivisor != 0 && framebuffer.width != 0 &&
+      framebuffer.height != 0) {
+    extent = {std::max(1U, framebuffer.width / *framebufferDivisor),
+              std::max(1U, framebuffer.height / *framebufferDivisor)};
+  }
+  if (desc.color) {
+    desc.color->extent = extent;
+  }
+  if (desc.depthStencil) {
+    desc.depthStencil->extent = extent;
+  }
+  return desc;
+}
+
+inline auto OffscreenTargetDesc::colorOnly(VkExtent2D extent, VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, format)};
+}
+
+inline auto OffscreenTargetDesc::sampledColorOnly(VkExtent2D extent,
+                                                  VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, format).sampled()};
+}
+
+inline auto OffscreenTargetDesc::sampledColorDepth(VkExtent2D extent,
+                                                   VkFormat color,
+                                                   VkFormat depth)
+    -> OffscreenTargetDesc {
+  return {.color = AttachmentDesc::color(extent, color).sampled(),
+          .depthStencil = AttachmentDesc::depthStencil(extent, depth)};
+}
+
+inline auto OffscreenTargetDesc::shadowMap(VkExtent2D extent, VkFormat format)
+    -> OffscreenTargetDesc {
+  return {.depthStencil =
+              AttachmentDesc::depthStencil(extent, format).sampled()};
+}
 
 } // namespace vulkgraph::pipe

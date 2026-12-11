@@ -12,6 +12,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <vulkan/vulkan_format_traits.hpp>
 
 namespace vulkgraph::pipe {
 
@@ -999,10 +1000,26 @@ struct GraphicsPipelineDesc {
   VkPipeline basePipeline{VK_NULL_HANDLE};
   int32_t basePipelineIndex{-1};
 
-  auto rendering(const OffscreenTargetDesc &target) -> GraphicsPipelineDesc &;
+  auto rendering(const OffscreenTargetDesc &target) -> GraphicsPipelineDesc & {
+    return rendering(target.color ? target.color->format : VK_FORMAT_UNDEFINED,
+                     target.depthStencil ? target.depthStencil->format
+                                         : VK_FORMAT_UNDEFINED);
+  }
+
   auto rendering(VkFormat colorFormat,
                  VkFormat depthStencilFormat = VK_FORMAT_UNDEFINED)
-      -> GraphicsPipelineDesc &;
+      -> GraphicsPipelineDesc & {
+    colorFormats.clear();
+    if (colorFormat != VK_FORMAT_UNDEFINED) {
+      colorFormats.push_back(colorFormat);
+    }
+    const auto format = static_cast<vk::Format>(depthStencilFormat);
+    depthFormat = vk::hasDepthComponent(format) ? depthStencilFormat
+                                                : VK_FORMAT_UNDEFINED;
+    stencilFormat = vk::hasStencilComponent(format) ? depthStencilFormat
+                                                    : VK_FORMAT_UNDEFINED;
+    return *this;
+  }
 
   auto setName(std::string pipelineName) -> GraphicsPipelineDesc & {
     name = std::move(pipelineName);

@@ -29,6 +29,7 @@ public:
   ~UiPass() override;
 
   void update(const UiPassDesc &desc);
+  void prepare();
 
   [[nodiscard]] auto descriptorSets(uint32_t frame)
       -> std::vector<pipe::DescriptorSet> & override {

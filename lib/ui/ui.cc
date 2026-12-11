@@ -330,6 +330,7 @@ void UI::destroy() noexcept {
   unbindGraph();
   shutdownRenderer();
   dock_components_.clear();
+  panels_.clear();
   inspector_panel_.reset();
   shader_editor_.reset();
   logging_panel_.reset();
@@ -356,15 +357,52 @@ void UI::destroy() noexcept {
   theme_dirty_ = true;
 }
 
-void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer) {
+void UI::addPanel(std::unique_ptr<UiComponent> panel) {
+  if (!created_ || !panel ||
+      std::any_of(dock_components_.begin(), dock_components_.end(),
+                  [&panel](const UiComponent &existing) {
+                    return existing.name() == panel->name();
+                  })) {
+    VULKGRAPH_UI_ERROR(
+        "Adding a panel requires an initialized UI and a unique panel name");
+  }
+  panels_.push_back(std::move(panel));
+  try {
+    dock_components_.emplace_back(*panels_.back());
+  } catch (...) {
+    panels_.pop_back();
+    throw;
+  }
+}
+
+void UI::prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer,
+                 VkDescriptorSet viewportTexture) {
   if (frameIndex >= frames_in_flight_) {
     VULKGRAPH_UI_ERROR("UI prepared with invalid state or frame index {}",
                        frameIndex);
   }
-  ImGui::SetCurrentContext(context_.get());
+  if (frame_started_) {
+    return;
+  }
+  beginFrame();
   fps_panel_->sampleFrame();
   shader_editor_->update();
   inspector_panel_->prepare(frameIndex, commandBuffer);
+
+  switch (layout_mode_) {
+  case LayoutMode::FullScreen:
+    if (dockspace_id_ != 0) {
+      ImGui::DockSpace(dockspace_id_, ImVec2(0.0f, 0.0f),
+                       ImGuiDockNodeFlags_KeepAliveOnly);
+    }
+    renderFullScreen(viewportTexture);
+    break;
+  case LayoutMode::Standard:
+    renderStatusBar();
+    renderDockspace();
+    renderWorkspacePanels(viewportTexture);
+    break;
+  }
 }
 
 void UI::beginFrame() {
@@ -414,8 +452,8 @@ void UI::trackCamera() {
   const auto *window = ImGui::FindWindowByName(
       layout_mode_ == LayoutMode::FullScreen ? fullscreenViewportName
                                              : viewport_panel_->name().c_str());
-  if (!window || !window->WasActive || inputId == 0 ||
-      viewport_.width <= 0.0f || viewport_.height <= 0.0f) {
+  if (!window || !window->Active || inputId == 0 || viewport_.width <= 0.0f ||
+      viewport_.height <= 0.0f) {
     return;
   }
 
@@ -453,25 +491,8 @@ void UI::trackCamera() {
   camera_.track();
 }
 
-void UI::render(VkCommandBuffer commandBuffer,
-                VkDescriptorSet viewportTexture) {
-  beginFrame();
-
-  switch (layout_mode_) {
-  case LayoutMode::FullScreen:
-    if (dockspace_id_ != 0) {
-      ImGui::DockSpace(dockspace_id_, ImVec2(0.0f, 0.0f),
-                       ImGuiDockNodeFlags_KeepAliveOnly);
-    }
-    renderFullScreen(viewportTexture);
-    break;
-  case LayoutMode::Standard:
-    renderStatusBar();
-    renderDockspace();
-    renderWorkspacePanels(viewportTexture);
-    break;
-  }
-
+void UI::render(VkCommandBuffer commandBuffer) {
+  ImGui::SetCurrentContext(context_.get());
   ImGui::Render();
   frame_started_ = false;
   ImDrawData *drawData = ImGui::GetDrawData();
@@ -585,6 +606,9 @@ void UI::setupDockingLayout() {
   ImGui::DockBuilderDockWindow(graph_panel_->name().c_str(), center);
   ImGui::DockBuilderDockWindow(logging_panel_->name().c_str(), diagnostics);
   ImGui::DockBuilderDockWindow(fps_panel_->name().c_str(), diagnostics);
+  for (const auto &panel : panels_) {
+    ImGui::DockBuilderDockWindow(panel->name().c_str(), left);
+  }
 
   ImGui::DockBuilderGetNode(center)->SelectedTabId =
       ImHashStr("#TAB", 0, ImHashStr(viewport_panel_->name().c_str()));
@@ -594,7 +618,9 @@ void UI::setupDockingLayout() {
   }
   if (left != center) {
     ImGui::DockBuilderGetNode(left)->SelectedTabId =
-        ImHashStr("#TAB", 0, ImHashStr(resource_tree_->name().c_str()));
+        ImHashStr("#TAB", 0,
+                  ImHashStr(panels_.empty() ? resource_tree_->name().c_str()
+                                            : panels_.front()->name().c_str()));
   }
   if (right != center && right != left) {
     ImGui::DockBuilderGetNode(right)->SelectedTabId =

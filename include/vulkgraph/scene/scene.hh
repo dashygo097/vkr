@@ -27,7 +27,8 @@ namespace vulkgraph::scene {
 class Scene {
 public:
   explicit Scene(const core::Device &device,
-                 const core::CommandPool &commandPool, uint32_t framesInFlight);
+                 const core::CommandPool &commandPool,
+                 uint32_t framesInFlight = 2);
   ~Scene();
 
   Scene(const Scene &) = delete;

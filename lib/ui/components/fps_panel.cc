@@ -11,7 +11,6 @@ namespace {
 constexpr float defaultTargetFps = 60.0f;
 constexpr float maximumFrameLimit = 500.0f;
 constexpr uint32_t fpsWindow = 12;
-constexpr uint32_t framesPerBar = 8;
 constexpr float slowFrameMargin = 0.5f;
 
 void timingStat(const char *label, float milliseconds, bool singleLine) {
@@ -95,13 +94,22 @@ void FPSPanel::renderFrameLimit() {
 
 void FPSPanel::renderHistory(float budget, float ceiling) {
   const auto available = ImGui::GetContentRegionAvail();
-  if (available.x <= 0.0f) {
-    return;
-  }
   const auto &style = ImGui::GetStyle();
   const float fontSize = ImGui::GetFontSize();
+  char ceilingLabel[32];
+  char budgetLabel[32];
+  std::snprintf(ceilingLabel, sizeof(ceilingLabel), "%.1f ms", ceiling);
+  std::snprintf(budgetLabel, sizeof(budgetLabel), "%.1f ms", budget);
+  const float axisWidth = std::max(ImGui::CalcTextSize(ceilingLabel).x,
+                                   ImGui::CalcTextSize(budgetLabel).x);
+  const float plotWidth = available.x - 2.0f * style.FramePadding.x -
+                          style.ItemInnerSpacing.x - axisWidth;
+  if (plotWidth < 2.0f) {
+    return;
+  }
+
   const float height =
-      std::clamp(available.y, fontSize * 3.0f, fontSize * 8.0f);
+      std::clamp(available.y * 0.58f, fontSize * 4.5f, fontSize * 8.5f);
   ImGui::InvisibleButton("##frame_times", ImVec2(available.x, height));
   if (!ImGui::IsItemVisible()) {
     return;
@@ -109,89 +117,80 @@ void FPSPanel::renderHistory(float budget, float ceiling) {
 
   const auto min = ImGui::GetItemRectMin();
   const auto max = ImGui::GetItemRectMax();
-  const float markerHeight = std::max(4.0f, fontSize * 0.25f);
   const ImVec2 plotMin{min.x + style.FramePadding.x,
-                       min.y + style.FramePadding.y + markerHeight};
-  const ImVec2 plotMax{max.x - style.FramePadding.x,
-                       max.y - style.FramePadding.y};
-  const float plotWidth = plotMax.x - plotMin.x;
+                       min.y + style.FramePadding.y + fontSize * 0.5f};
+  const ImVec2 plotMax{plotMin.x + plotWidth, max.y - style.FramePadding.y -
+                                                  fontSize -
+                                                  style.ItemInnerSpacing.y};
   const float plotHeight = plotMax.y - plotMin.y;
-  if (plotWidth < 1.0f || plotHeight < 1.0f) {
+  if (plotHeight < 1.0f) {
     return;
   }
 
   auto *draw = ImGui::GetWindowDrawList();
   draw->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg),
                       style.FrameRounding);
-
-  auto oldest = (next_sample_ + FPS_PANEL_HISTORY_SIZE - sample_count_) %
-                FPS_PANEL_HISTORY_SIZE;
-  auto count = sample_count_;
-  if (count >= framesPerBar) {
-    // Keep the same frame groups as the ring advances.
-    const auto leading = (framesPerBar - oldest % framesPerBar) % framesPerBar;
-    oldest += leading;
-    count = (count - leading) / framesPerBar * framesPerBar;
-  }
-  const auto groupSize = std::min(count, framesPerBar);
-  const auto groups = count / groupSize;
-  const auto columns =
-      static_cast<uint32_t>(std::min(plotWidth, static_cast<float>(groups)));
-  const float columnWidth = plotWidth / static_cast<float>(columns);
-  const float gap = columnWidth >= 3.0f ? 1.0f : 0.0f;
-  const auto positionY = [=](float milliseconds) -> float {
-    return plotMax.y - plotHeight * std::min(milliseconds / ceiling, 1.0f);
-  };
-  int hoveredColumn = -1;
-  if (ImGui::IsItemHovered()) {
-    const auto mouseX = ImGui::GetIO().MousePos.x;
-    hoveredColumn =
-        std::clamp(static_cast<int>((mouseX - plotMin.x) / columnWidth), 0,
-                   static_cast<int>(columns) - 1);
-  }
-
-  const auto frameColor = ImGui::GetColorU32(ImGuiCol_PlotLines, 0.65f);
+  const auto grid = ImGui::GetColorU32(ImGuiCol_TextDisabled, 0.30f);
+  const auto axis = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+  const auto frameColor = ImGui::GetColorU32(ImGuiCol_PlotLines, 0.58f);
   const auto slowColor = ImGui::GetColorU32(ImGuiCol_PlotLinesHovered);
-  const auto guideColor = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-  uint32_t hoveredCount = 0;
-  float hoveredAverage = 0.0f;
-  float hoveredPeak = 0.0f;
-  for (uint32_t column = 0; column < columns; ++column) {
-    const auto first = column * groups / columns * groupSize;
-    const auto end = (column + 1) * groups / columns * groupSize;
-    float total = 0.0f;
-    float peak = 0.0f;
-    for (auto offset = first; offset < end; ++offset) {
-      const auto duration =
-          frame_times_[(oldest + offset) % FPS_PANEL_HISTORY_SIZE];
-      total += duration;
-      peak = std::max(peak, duration);
-    }
+  const float budgetY = plotMax.y - plotHeight * (budget / ceiling);
+  draw->AddLine(plotMin, {plotMax.x, plotMin.y}, grid);
+  draw->AddLine({plotMin.x, plotMax.y}, plotMax, grid);
 
-    const float x = plotMin.x + static_cast<float>(column) * columnWidth;
-    const float right = x + columnWidth - gap;
-    const auto average = total / static_cast<float>(end - first);
-    const float top = std::min(plotMax.y - 1.0f, positionY(average));
-    draw->AddRectFilled({x, top}, {right, plotMax.y},
-                        average > budget + slowFrameMargin ? slowColor
-                                                           : frameColor);
-    if (peak > budget + slowFrameMargin) {
-      const float markerY = plotMin.y - markerHeight * 0.5f;
-      draw->AddLine({x, markerY}, {right, markerY}, slowColor, 2.0f);
+  const auto slots = static_cast<uint32_t>(
+      std::min(static_cast<float>(FPS_PANEL_HISTORY_SIZE), plotWidth / 2.0f));
+  const auto visible = std::min(slots, sample_count_);
+  const float spacing = plotWidth / static_cast<float>(slots);
+  float hoveredTime = 0.0f;
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  const bool hovering =
+      ImGui::IsItemHovered() && mouse.y >= plotMin.y && mouse.y <= plotMax.y;
+  for (uint32_t offset = visible; offset > 0; --offset) {
+    const auto sample = (next_sample_ + FPS_PANEL_HISTORY_SIZE - offset) %
+                        FPS_PANEL_HISTORY_SIZE;
+    const float duration = frame_times_[sample];
+    const float left = std::floor(plotMax.x - offset * spacing);
+    const float right = std::floor(plotMax.x - (offset - 1) * spacing);
+    const float barRight = right - 1.0f;
+    const float barHeight =
+        std::max(1.0f, plotHeight * std::min(duration / ceiling, 1.0f));
+    const bool slow = duration > budget + slowFrameMargin;
+    if (hovering && mouse.x >= left && mouse.x < right) {
+      hoveredTime = duration;
+      draw->AddRectFilled({left, plotMin.y}, {right, plotMax.y}, grid);
     }
-    if (static_cast<int>(column) == hoveredColumn) {
-      hoveredCount = end - first;
-      hoveredAverage = average;
-      hoveredPeak = peak;
-      draw->AddLine({x, plotMin.y}, {x, plotMax.y}, guideColor);
+    const float top = plotMax.y - barHeight;
+    draw->AddRectFilled({left, top}, {barRight, plotMax.y}, frameColor);
+    if (slow && top < budgetY) {
+      draw->AddRectFilled({left, top}, {barRight, budgetY}, slowColor);
+    }
+    if (duration > ceiling) {
+      draw->AddRectFilled({left, plotMin.y - 2.0f}, {barRight, plotMin.y},
+                          slowColor);
     }
   }
 
-  const float budgetY = positionY(budget);
-  draw->AddLine({plotMin.x, budgetY}, {plotMax.x, budgetY}, guideColor);
-  if (hoveredColumn >= 0 && ImGui::BeginTooltip()) {
-    ImGui::Text("Average %.2f ms over %u frames", hoveredAverage, hoveredCount);
-    ImGui::Text("Peak %.2f ms", hoveredPeak);
+  draw->AddLine({plotMin.x, budgetY}, {plotMax.x, budgetY}, axis);
+  const float labelX = plotMax.x + style.ItemInnerSpacing.x;
+  draw->AddText({labelX, plotMin.y - fontSize * 0.5f}, axis, ceilingLabel);
+  draw->AddText({labelX, budgetY - fontSize * 0.5f}, axis, budgetLabel);
+  draw->AddText({labelX, plotMax.y - fontSize * 0.5f}, axis, "0");
+  char historyLabel[32];
+  std::snprintf(historyLabel, sizeof(historyLabel), "Last %u frames", visible);
+  const float captionY = plotMax.y + style.ItemInnerSpacing.y;
+  draw->AddText({plotMin.x, captionY}, axis, historyLabel);
+  if (plotWidth >= ImGui::CalcTextSize(historyLabel).x +
+                       ImGui::CalcTextSize("Now").x + style.ItemSpacing.x) {
+    draw->AddText({plotMax.x - ImGui::CalcTextSize("Now").x, captionY}, axis,
+                  "Now");
+  }
+
+  if (hoveredTime > 0.0f && ImGui::BeginTooltip()) {
+    ImGui::Text("%.2f ms", hoveredTime);
+    if (hoveredTime > budget + slowFrameMargin) {
+      ImGui::TextDisabled("%.2f ms over budget", hoveredTime - budget);
+    }
     ImGui::EndTooltip();
   }
 }
@@ -222,19 +221,31 @@ void FPSPanel::render() {
   }
   ImGui::PopFont();
 
-  if (contentWidth >= fontSize * 29.0f) {
+  const auto &style = ImGui::GetStyle();
+  if (contentWidth >=
+      ImGui::GetItemRectSize().x + fontSize * 9.0f + style.ItemSpacing.x) {
     ImGui::SameLine();
   }
   renderFrameLimit();
-  if (contentWidth >= fontSize * 17.0f) {
+
+  ImGui::TextUnformatted("Frame history");
+  ImGui::SetItemTooltip("Bars show individual frame times. Marks above the "
+                        "chart indicate frames beyond the scale. The budget "
+                        "line uses a 60 FPS reference when uncapped.");
+  const auto actionLabel = paused_ ? "Resume" : "Pause";
+  const float controlsWidth =
+      ImGui::GetItemRectSize().x + ImGui::CalcTextSize(actionLabel).x +
+      ImGui::CalcTextSize("Clear").x + 4.0f * style.FramePadding.x +
+      2.0f * style.ItemSpacing.x;
+  if (contentWidth >= controlsWidth) {
     ImGui::SameLine();
   }
-  if (ImGui::Button(paused_ ? "Resume" : "Pause")) {
+  if (ImGui::SmallButton(actionLabel)) {
     paused_ = !paused_;
   }
   ImGui::SetItemTooltip("Hold the history while you inspect slow frames.");
   ImGui::SameLine();
-  if (ImGui::Button("Clear")) {
+  if (ImGui::SmallButton("Clear")) {
     clear();
   }
 
@@ -262,6 +273,9 @@ void FPSPanel::render() {
                       return duration > budget + slowFrameMargin;
                     });
 
+  const float ceiling = std::max(2.0f, std::ceil(p95 / budget)) * budget;
+  renderHistory(budget, ceiling);
+
   const bool wideStats = contentWidth >= fontSize * 40.0f;
   const bool inlineStats = contentWidth >= fontSize * 18.0f;
   const int columns = wideStats ? 4 : contentWidth >= fontSize * 13.0f ? 2 : 1;
@@ -281,21 +295,6 @@ void FPSPanel::render() {
                           slowFrameMargin, budget);
     ImGui::EndTable();
   }
-
-  const float ceiling = budget * 2.0f;
-  ImGui::TextDisabled("Frame time");
-  ImGui::SetItemTooltip("Each bar averages %u frames. Marks along the top "
-                        "indicate slow frames. Hover for the peak.",
-                        framesPerBar);
-  if (contentWidth >= fontSize * 15.0f) {
-    ImGui::SameLine();
-  }
-  if (contentWidth >= fontSize * 23.0f) {
-    ImGui::TextDisabled("%.1f ms budget   %.1f ms scale", budget, ceiling);
-  } else {
-    ImGui::TextDisabled("%.1f ms budget", budget);
-  }
-  renderHistory(budget, ceiling);
 }
 
 } // namespace vulkgraph::ui

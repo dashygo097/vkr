@@ -14,14 +14,33 @@ Presentation::Presentation(Executor &executor, const core::Swapchain &swapchain)
         "Presentation requires a graphics queue and a swapchain");
   }
 
-  image_available_.reserve(executor_.framesInFlight());
+  update();
+}
+
+void Presentation::update() {
+  if (image_index_ || swapchain_.imageCount() == 0) {
+    VULKGRAPH_EXEC_ERROR("Presentation update requires a drawable swapchain "
+                         "with no acquired image");
+  }
+
+  const auto &device = executor_.device();
+  std::vector<core::Semaphore> available;
+  available.reserve(executor_.framesInFlight());
   for (uint32_t i = 0; i < executor_.framesInFlight(); ++i) {
-    image_available_.emplace_back(device);
+    available.emplace_back(device);
   }
-  render_finished_.reserve(swapchain_.imageCount());
+  std::vector<core::Semaphore> finished;
+  finished.reserve(swapchain_.imageCount());
   for (size_t i = 0; i < swapchain_.imageCount(); ++i) {
-    render_finished_.emplace_back(device);
+    finished.emplace_back(device);
   }
+  if (presentation_pending_) {
+    executor_.waitForPendingSubmissions();
+    vkQueueWaitIdle(device.presentQueue());
+  }
+  image_available_ = std::move(available);
+  render_finished_ = std::move(finished);
+  presentation_pending_ = false;
 }
 
 Presentation::~Presentation() {

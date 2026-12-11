@@ -204,6 +204,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   }
 
   std::vector<VkImage> images;
+  std::vector<VkImageView> views;
   try {
     uint32_t count = 0;
     VkResult result;
@@ -221,7 +222,26 @@ void Swapchain::create(VkExtent2D requestedExtent) {
       VULKGRAPH_CORE_ERROR("Failed to query swapchain images");
     }
     images.resize(count);
+
+    views.reserve(images.size());
+    VkImageViewCreateInfo viewInfo{};
+    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = surfaceFormat.format;
+    viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    for (const auto image : images) {
+      viewInfo.image = image;
+      VkImageView view{VK_NULL_HANDLE};
+      if (vkCreateImageView(device_.device(), &viewInfo, nullptr, &view) !=
+          VK_SUCCESS) {
+        VULKGRAPH_CORE_ERROR("Failed to create swapchain image view");
+      }
+      views.push_back(view);
+    }
   } catch (...) {
+    for (const auto view : views) {
+      vkDestroyImageView(device_.device(), view, nullptr);
+    }
     vkDestroySwapchainKHR(device_.device(), swapchain, nullptr);
     throw;
   }
@@ -230,6 +250,7 @@ void Swapchain::create(VkExtent2D requestedExtent) {
   surface_format_ = surfaceFormat;
   extent_ = extent;
   images_ = std::move(images);
+  views_ = std::move(views);
   present_mode_ = presentMode;
 
   VULKGRAPH_CORE_INFO(
@@ -240,6 +261,10 @@ void Swapchain::create(VkExtent2D requestedExtent) {
 }
 
 void Swapchain::destroy() {
+  for (const auto view : views_) {
+    vkDestroyImageView(device_.device(), view, nullptr);
+  }
+  views_.clear();
   if (vk_swapchain_ != VK_NULL_HANDLE) {
     vkDestroySwapchainKHR(device_.device(), vk_swapchain_, nullptr);
     vk_swapchain_ = VK_NULL_HANDLE;

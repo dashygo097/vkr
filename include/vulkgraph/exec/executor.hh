@@ -45,7 +45,7 @@ public:
                       VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT |
                                                    VK_IMAGE_ASPECT_DEPTH_BIT |
                                                    VK_IMAGE_ASPECT_STENCIL_BIT);
-  void beginRendering(const pipe::SwapchainTarget &target,
+  void beginRendering(pipe::SwapchainTarget &target,
                       uint32_t swapchainImageIndex);
   void endRendering();
   void setViewportAndScissor(VkExtent2D extent);

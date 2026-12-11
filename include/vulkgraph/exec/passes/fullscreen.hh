@@ -68,6 +68,14 @@ struct FullscreenPassDesc {
                                          format);
   }
 
+  [[nodiscard]] static auto offscreen(VkFormat format,
+                                      uint32_t framebufferDivisor = 1)
+      -> FullscreenPassDesc {
+    auto desc = offscreen(VkExtent2D{}, format);
+    desc.target.framebufferDivisor = framebufferDivisor;
+    return desc;
+  }
+
   [[nodiscard]] static auto sampledOffscreen(uint32_t width, uint32_t height,
                                              VkFormat format)
       -> FullscreenPassDesc {
@@ -83,6 +91,14 @@ struct FullscreenPassDesc {
       -> FullscreenPassDesc {
     return FullscreenPassDesc::sampledOffscreen(extent2D.width, extent2D.height,
                                                 format);
+  }
+
+  [[nodiscard]] static auto sampledOffscreen(VkFormat format,
+                                             uint32_t framebufferDivisor = 1)
+      -> FullscreenPassDesc {
+    auto desc = sampledOffscreen(VkExtent2D{}, format);
+    desc.target.framebufferDivisor = framebufferDivisor;
+    return desc;
   }
 
   [[nodiscard]] static auto postProcess(std::string pipelineName,
@@ -102,6 +118,15 @@ struct FullscreenPassDesc {
       -> FullscreenPassDesc {
     return FullscreenPassDesc::postProcess(pipelineName, extent2D.width,
                                            extent2D.height, format);
+  }
+
+  [[nodiscard]] static auto postProcess(std::string pipelineName,
+                                        VkFormat format,
+                                        uint32_t framebufferDivisor = 1)
+      -> FullscreenPassDesc {
+    auto desc = postProcess(std::move(pipelineName), VkExtent2D{}, format);
+    desc.target.framebufferDivisor = framebufferDivisor;
+    return desc;
   }
 };
 
@@ -141,6 +166,7 @@ private:
   void create() override;
   void destroy() noexcept override;
   void record() override;
+  void resize(VkExtent2D framebuffer) override;
 
   // dependencies
   Executor &executor_;

@@ -119,10 +119,11 @@ public:
   void bindGraph(exec::Graph &graph, const exec::Pass &source,
                  const exec::Pass &output);
   void unbindGraph() noexcept;
-  void beginFrame();
+  void addPanel(std::unique_ptr<UiComponent> panel);
   void trackCamera();
-  void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer);
-  void render(VkCommandBuffer commandBuffer, VkDescriptorSet viewportTexture);
+  void prepare(uint32_t frameIndex, VkCommandBuffer commandBuffer,
+               VkDescriptorSet viewportTexture);
+  void render(VkCommandBuffer commandBuffer);
 
 private:
   void create();
@@ -153,6 +154,7 @@ private:
   std::unique_ptr<FPSPanel> fps_panel_;
   std::unique_ptr<ShaderEditor> shader_editor_;
   std::unique_ptr<LoggingPanel> logging_panel_;
+  std::vector<std::unique_ptr<UiComponent>> panels_{};
 
   // state
   uint32_t frames_in_flight_{0};
@@ -181,6 +183,7 @@ private:
 #endif
 
   // helpers
+  void beginFrame();
   void updateTheme();
   void select(Selection selection);
   void renderFullScreen(VkDescriptorSet viewportTexture);

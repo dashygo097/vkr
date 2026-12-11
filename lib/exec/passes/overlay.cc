@@ -7,19 +7,6 @@
 
 namespace vulkgraph::exec {
 
-auto OverlayPassDesc::wireframe(pipe::GraphicsPipelineDesc pipelineDesc)
-    -> OverlayPassDesc {
-  pipelineDesc.name += "-wireframe";
-  pipelineDesc.inputAssembly.lines();
-  pipelineDesc.rasterization = pipe::GraphicsRasterizationDesc::noCull();
-  pipelineDesc.depthStencil = pipe::GraphicsDepthStencilDesc::readOnly();
-  pipelineDesc.colorBlend.opaque().disableLogic();
-
-  OverlayPassDesc desc{};
-  desc.pipeline = std::move(pipelineDesc);
-  return desc;
-}
-
 OverlayPass::OverlayPass(std::string name, Executor &executor,
                          const core::Device &device,
                          const core::CommandPool &commandPool,

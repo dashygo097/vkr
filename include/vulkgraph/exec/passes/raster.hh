@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -90,6 +91,26 @@ struct RasterPassDesc {
                                      vertexInputDesc);
   }
 
+  [[nodiscard]] static auto offscreen(std::string pipelineName,
+                                      VkFormat colorFormat,
+                                      pipe::VertexInputDesc vertexInput)
+      -> RasterPassDesc {
+    auto desc = offscreen(std::move(pipelineName), VkExtent2D{}, colorFormat,
+                          std::move(vertexInput));
+    desc.target.framebufferDivisor = 1;
+    return desc;
+  }
+
+  [[nodiscard]] static auto
+  offscreen(std::string pipelineName, VkFormat colorFormat,
+            VkFormat depthFormat, pipe::VertexInputDesc vertexInput)
+      -> RasterPassDesc {
+    auto desc = offscreen(std::move(pipelineName), VkExtent2D{}, colorFormat,
+                          depthFormat, std::move(vertexInput));
+    desc.target.framebufferDivisor = 1;
+    return desc;
+  }
+
   [[nodiscard]] static auto
   shadowMap(std::string pipelineName, uint32_t width, uint32_t height,
             VkFormat depthFormat, pipe::VertexInputDesc vertexInputDesc,
@@ -132,8 +153,10 @@ public:
   auto operator=(const RasterPass &) -> RasterPass & = delete;
 
   void update(const RasterPassDesc &desc);
-  auto mesh(const scene::IMesh &mesh, uint32_t instanceCount = 1)
-      -> RasterPass &;
+
+  auto mesh(const scene::IMesh &mesh, uint32_t instanceCount = 1,
+            uint32_t firstInstance = 0) -> RasterPass &;
+  void clear() noexcept { meshes_.clear(); }
 
   [[nodiscard]] auto target(uint32_t frameIndex) const
       -> const pipe::OffscreenTarget & override;
@@ -157,6 +180,7 @@ private:
   void create() override;
   void destroy() noexcept override;
   void record() override;
+  void resize(VkExtent2D framebuffer) override;
 
   // dependencies
   Executor &executor_;
@@ -168,7 +192,8 @@ private:
   pipe::GraphicsPipeline pipeline_;
   RasterPassDesc desc_{};
   std::unique_ptr<pipe::OffscreenTarget> target_{};
-  std::vector<std::pair<std::reference_wrapper<const scene::IMesh>, uint32_t>>
+  std::vector<std::tuple<std::reference_wrapper<const scene::IMesh>, uint32_t,
+                         uint32_t>>
       meshes_{};
 
   // helpers

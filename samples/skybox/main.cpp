@@ -1,10 +1,15 @@
-#include <array>
-#include <cstddef>
-#include <glm/glm.hpp>
-#include <string>
-#include <utility>
-#include <vulkan/vulkan.h>
 #include <vulkgraph.hh>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace vulkgraph::exec;
 using namespace vulkgraph::res;
@@ -12,159 +17,287 @@ using namespace vulkgraph::scene;
 
 namespace {
 
-struct UniformBuffer3DObject {
-  alignas(16) glm::mat4 model;
-  alignas(16) glm::mat4 view;
-  alignas(16) glm::mat4 proj;
+struct ExhibitVertex {
+  glm::vec3 position;
+  glm::vec3 normal;
+
+  [[nodiscard]] static auto vertexImportDesc() -> VertexImportDesc {
+    auto input = vulkgraph::pipe::VertexInputDesc{};
+    input.binding<ExhibitVertex>(0)
+        .attribute(0, VK_FORMAT_R32G32B32_SFLOAT,
+                   offsetof(ExhibitVertex, position))
+        .attribute(1, VK_FORMAT_R32G32B32_SFLOAT,
+                   offsetof(ExhibitVertex, normal));
+    return {input,
+            {{0, VertexSemantic::Position}, {1, VertexSemantic::Normal}}};
+  }
 };
 
-constexpr std::array<const char *, 6> CornellBoxParts{
-    "floor", "left", "light", "right", "shortbox", "tallbox"};
+struct alignas(16) FrameUniform {
+  glm::mat4 viewProjection;
+  glm::mat4 skyFromClip;
+  glm::mat4 lightViewProjection;
+  glm::vec4 eye;
+  glm::vec4 lightPosition;
+};
+
+struct alignas(16) Material {
+  glm::vec4 baseColor;
+  glm::vec4 emission;
+  float roughness;
+  float metallic;
+  float tileScale;
+};
+
+struct alignas(16) Exhibit {
+  glm::mat4 model;
+  Material material;
+};
+
+enum ExhibitSlot : uint32_t {
+  Room,
+  RedWall,
+  GreenWall,
+  Lamp,
+  ShortPlinth,
+  TallPlinth,
+  CopperSphere,
+  SteelSphere,
+  ExhibitCount,
+};
+
+constexpr std::array<std::string_view, CopperSphere> CornellParts{
+    "floor", "left", "right", "light", "shortbox", "tallbox"};
+
+constexpr auto HdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+constexpr auto DepthFormat = VK_FORMAT_D32_SFLOAT;
+constexpr VkExtent2D ShadowExtent{1536, 1536};
+constexpr uint32_t BloomDownsample = 4;
+
+const glm::vec3 KeyLight{2.78f, 5.37f, 2.80f};
+const glm::vec3 CopperCenter{1.86f, 2.31f, 1.68f};
+const glm::vec3 SteelCenter{3.69f, 3.92f, 3.51f};
+
+static_assert(sizeof(FrameUniform) == 224);
+static_assert(sizeof(Material) == 48 && sizeof(Exhibit) == 112);
 
 } // namespace
 
 class SkyboxApp : public RenderApplication {
 private:
   void createResources() override {
-    scene().createCubemap("skybox", skyboxFaces(), VK_FORMAT_R8G8B8A8_SRGB);
-    scene().createMesh<VertexSkybox3D>(
-        "skybox",
-        {
-            VertexSkybox3D{{-1.0f, -1.0f, -1.0f}},
-            VertexSkybox3D{{1.0f, -1.0f, -1.0f}},
-            VertexSkybox3D{{1.0f, 1.0f, -1.0f}},
-            VertexSkybox3D{{-1.0f, 1.0f, -1.0f}},
-            VertexSkybox3D{{-1.0f, -1.0f, 1.0f}},
-            VertexSkybox3D{{1.0f, -1.0f, 1.0f}},
-            VertexSkybox3D{{1.0f, 1.0f, 1.0f}},
-            VertexSkybox3D{{-1.0f, 1.0f, 1.0f}},
-        },
-        {
-            0, 1, 2, 2, 3, 0, 1, 5, 6, 6, 2, 1, 5, 4, 7, 7, 6, 5,
-            4, 0, 3, 3, 7, 4, 3, 2, 6, 6, 7, 3, 4, 5, 1, 1, 0, 4,
-        });
-    scene().createUniformBuffer<UniformBuffer3DObject>("skybox", {});
+    scene().createCubemap("environment",
+                          {resolve("textures/skybox/right.ppm").string(),
+                           resolve("textures/skybox/left.ppm").string(),
+                           resolve("textures/skybox/top.ppm").string(),
+                           resolve("textures/skybox/bottom.ppm").string(),
+                           resolve("textures/skybox/front.ppm").string(),
+                           resolve("textures/skybox/back.ppm").string()},
+                          VK_FORMAT_R8G8B8A8_SRGB);
 
-    for (const char *part : CornellBoxParts) {
-      std::string path = "objects/cornellbox/";
-      path += part;
-      path += ".obj";
-
-      std::string meshName = "cornellbox.";
-      meshName += part;
-      scene().loadMesh<Vertex3D>(std::move(meshName), resolve(path));
+    for (const auto part : CornellParts) {
+      const std::string name{part};
+      scene().loadMesh<ExhibitVertex>(
+          name, resolve("objects/cornellbox/" + name + ".obj"));
     }
+    createSphere();
 
-    scene().createUniformBuffer<UniformBuffer3DObject>("cornellbox", {});
+    const std::array<Exhibit, ExhibitCount> exhibits{{
+        {glm::mat4{1.0f}, {{0.60f, 0.64f, 0.70f, 1.0f}, {}, 0.54f, 0.0f, 1.5f}},
+        {glm::mat4{1.0f},
+         {{0.53f, 0.055f, 0.037f, 1.0f}, {}, 0.65f, 0.0f, 0.0f}},
+        {glm::mat4{1.0f},
+         {{0.037f, 0.37f, 0.22f, 1.0f}, {}, 0.65f, 0.0f, 0.0f}},
+        {glm::mat4{1.0f},
+         {{1.0f, 0.91f, 0.72f, 1.0f},
+          {7.0f, 5.4f, 3.3f, 0.0f},
+          0.75f,
+          0.0f,
+          0.0f}},
+        {glm::mat4{1.0f},
+         {{0.26f, 0.18f, 0.13f, 1.0f}, {}, 0.42f, 0.18f, 0.0f}},
+        {glm::mat4{1.0f},
+         {{0.12f, 0.17f, 0.22f, 1.0f}, {}, 0.38f, 0.18f, 0.0f}},
+        {glm::scale(glm::translate(glm::mat4{1.0f}, CopperCenter),
+                    glm::vec3{0.66f}),
+         {{0.95f, 0.46f, 0.20f, 1.0f}, {}, 0.32f, 1.0f, 0.0f}},
+        {glm::scale(glm::translate(glm::mat4{1.0f}, SteelCenter),
+                    glm::vec3{0.62f}),
+         {{0.70f, 0.84f, 0.95f, 1.0f}, {}, 0.14f, 1.0f, 0.0f}},
+    }};
+
+    scene().createUniformBuffer("frame", FrameUniform{});
+    scene().createUniformBuffer("exhibits", exhibits);
+
+    auto lightProjection =
+        glm::perspectiveRH_ZO(glm::radians(112.0f), 1.0f, 0.35f, 12.0f);
+    lightProjection[1][1] *= -1.0f;
+    light_view_projection_ =
+        lightProjection * glm::lookAt(KeyLight, glm::vec3{2.78f, 0.0f, 2.80f},
+                                      glm::vec3{0.0f, 0.0f, -1.0f});
+  }
+
+  void createSphere() {
+    constexpr uint16_t Segments = 48;
+    constexpr uint16_t Bands = 24;
+
+    std::vector<ExhibitVertex> vertices;
+    std::vector<uint16_t> indices;
+    vertices.reserve((Bands + 1) * (Segments + 1));
+    indices.reserve(Bands * Segments * 6);
+    for (uint16_t band = 0; band <= Bands; ++band) {
+      const float latitude = glm::pi<float>() * band / Bands;
+      const float radius = std::sin(latitude);
+      const float height = std::cos(latitude);
+      for (uint16_t segment = 0; segment <= Segments; ++segment) {
+        const float longitude = glm::two_pi<float>() * segment / Segments;
+        const glm::vec3 normal{radius * std::cos(longitude), height,
+                               radius * std::sin(longitude)};
+        vertices.push_back({normal, normal});
+
+        if (band < Bands && segment < Segments) {
+          const auto a = static_cast<uint16_t>(band * (Segments + 1) + segment);
+          const auto b = static_cast<uint16_t>(a + Segments + 1);
+          const auto c = static_cast<uint16_t>(b + 1);
+          const auto d = static_cast<uint16_t>(a + 1);
+          indices.insert(indices.end(), {a, b, d, d, b, c});
+        }
+      }
+    }
+    scene().createMesh<ExhibitVertex>("sphere", vertices, indices);
   }
 
   void buildGraph() override {
-    auto skyboxDesc = RasterPassDesc::offscreen(
-        "skybox", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM,
-        VK_FORMAT_D32_SFLOAT, VertexSkybox3D::vertexInputDesc());
-    skyboxDesc.uniform(0, 0, VK_SHADER_STAGE_VERTEX_BIT)
-        .texture(1, 0, VK_SHADER_STAGE_FRAGMENT_BIT)
-        .clearColor(0.0f, 0.0f, 0.0f, 1.0f)
-        .clearDepth();
-    skyboxDesc.pipeline
-        .vertexShader(ShaderModuleDesc::vertexGlslFile(
-            resolve("shaders/skybox/skybox.vert")))
-        .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
-            resolve("shaders/skybox/skybox.frag")))
-        .readOnlyDepth()
-        .noCull();
+    vulkgraph::pipe::VertexInputDesc shadowInput{};
+    shadowInput.binding<ExhibitVertex>(0).attribute(
+        0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(ExhibitVertex, position));
+    auto shadowDesc =
+        RasterPassDesc::shadowMap("Shadow depth", ShadowExtent, DepthFormat,
+                                  shadowInput, 1.2f, 1.75f, VK_CULL_MODE_NONE);
+    shadowDesc.uniform(0, 0).uniform(0, 1);
+    shadowDesc.pipeline.vertexShader(ShaderModuleDesc::vertexGlslFile(
+        resolve("shaders/shadow/shadow.vert")));
+    auto &shadow = graph().raster("Shadow depth", shadowDesc);
+    shadow.mesh(scene().mesh(CornellParts[ShortPlinth]), 1, ShortPlinth)
+        .mesh(scene().mesh(CornellParts[TallPlinth]), 1, TallPlinth)
+        .mesh(scene().mesh("sphere"), 2, CopperSphere);
 
-    auto &skyboxPass = graph().raster("skybox", std::move(skyboxDesc));
-    skyboxPass.mesh(scene().mesh("skybox"));
-
-    const auto &skyboxUniforms = scene().uniformBuffer("skybox");
-    for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
-      auto &sets = skyboxPass.descriptorSets(frame);
-      sets[0].uniform(0, skyboxUniforms[frame]);
-      sets[1].texture(0, scene().cubemap("skybox"));
-    }
-
-    auto cornellDesc = RasterPassDesc::offscreen(
-        "cornellbox", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM,
-        VK_FORMAT_D32_SFLOAT, Vertex3D::vertexInputDesc());
-    cornellDesc.uniform(0, 0, VK_SHADER_STAGE_VERTEX_BIT)
-        .clearColor(0.0f, 0.0f, 0.0f, 0.0f)
-        .clearDepth();
-    cornellDesc.pipeline
+    auto sceneDesc =
+        RasterPassDesc::offscreen("Cornell lighting", HdrFormat, DepthFormat,
+                                  ExhibitVertex::vertexImportDesc().input);
+    sceneDesc
+        .uniform(0, 0,
+                 VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)
+        .uniform(0, 1,
+                 VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)
+        .texture(0, 2)
+        .texture(0, 3)
+        .clearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    sceneDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
             resolve("shaders/cornell/cornell.vert")))
         .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
             resolve("shaders/cornell/cornell.frag")))
         .noCull();
+    auto &lighting = graph().raster("Cornell lighting", sceneDesc);
+    for (uint32_t index = Room; index < CornellParts.size(); ++index) {
+      lighting.mesh(scene().mesh(CornellParts[index]), 1, index);
+    }
+    lighting.mesh(scene().mesh("sphere"), 2, CopperSphere);
 
-    auto &cornellPass = graph().raster("cornellbox", std::move(cornellDesc));
-
-    const auto &cornellUniforms = scene().uniformBuffer("cornellbox");
+    const auto &frameUniforms = scene().uniformBuffer("frame");
+    const auto &objectUniforms = scene().uniformBuffer("exhibits");
+    const auto &environment = scene().cubemap("environment");
     for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
-      cornellPass.descriptorSets(frame).front().uniform(0,
-                                                        cornellUniforms[frame]);
+      shadow.descriptorSets(frame)[0]
+          .uniform(0, frameUniforms[frame])
+          .uniform(1, objectUniforms[frame]);
+      lighting.descriptorSets(frame)[0]
+          .uniform(0, frameUniforms[frame])
+          .uniform(1, objectUniforms[frame])
+          .texture(3, environment);
     }
-    for (const char *part : CornellBoxParts) {
-      cornellPass.mesh(scene().mesh(std::string{"cornellbox."} + part));
-    }
+
+    const auto fullscreenVertex = ShaderModuleDesc::vertexGlslFile(
+        resolve("shaders/composite/composite.vert"));
+
+    auto extractDesc = FullscreenPassDesc::postProcess(
+        "Bloom extract", HdrFormat, BloomDownsample);
+    extractDesc.texture(0, 0);
+    extractDesc.pipeline.vertexShader(fullscreenVertex)
+        .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
+            resolve("shaders/bloom/extract.frag")));
+    auto &extract = graph().fullscreen("Bloom extract", extractDesc);
+
+    auto horizontalDesc = FullscreenPassDesc::postProcess(
+        "Bloom horizontal", HdrFormat, BloomDownsample);
+    horizontalDesc.texture(0, 0);
+    const auto blur =
+        ShaderModuleDesc::fragmentGlslFile(resolve("shaders/bloom/blur.frag"));
+    auto horizontalShader = blur;
+    horizontalShader.glslCompile.macros.emplace_back("HORIZONTAL", "1");
+    horizontalDesc.pipeline.vertexShader(fullscreenVertex)
+        .fragmentShader(std::move(horizontalShader));
+    auto &horizontal = graph().fullscreen("Bloom horizontal", horizontalDesc);
+
+    auto verticalDesc = horizontalDesc;
+    verticalDesc.pipeline.setName("Bloom vertical").fragmentShader(blur);
+    auto &vertical = graph().fullscreen("Bloom vertical", verticalDesc);
 
     auto compositeDesc = FullscreenPassDesc::postProcess(
-        "skybox-cornell-composite", swapchain().extent2D(),
-        VK_FORMAT_R8G8B8A8_UNORM);
-    compositeDesc.texture(0, 0).texture(0, 1);
-    compositeDesc.pipeline
-        .vertexShader(ShaderModuleDesc::vertexGlslFile(
-            resolve("shaders/composite/composite.vert")))
+        "Skybox and tone mapping", VK_FORMAT_R8G8B8A8_SRGB);
+    compositeDesc.texture(0, 0).texture(0, 1).texture(0, 2).uniform(0, 3);
+    compositeDesc.pipeline.vertexShader(fullscreenVertex)
         .fragmentShader(ShaderModuleDesc::fragmentGlslFile(
             resolve("shaders/composite/composite.frag")));
+    auto &composite =
+        graph().fullscreen("Skybox and tone mapping", compositeDesc);
+    for (uint32_t frame = 0; frame < executor().framesInFlight(); ++frame) {
+      composite.descriptorSets(frame)[0]
+          .texture(2, environment)
+          .uniform(3, frameUniforms[frame]);
+    }
 
-    auto &compositePass =
-        graph().fullscreen("composite", std::move(compositeDesc));
     graph()
-        .sample(compositePass, skyboxPass, 0, 0)
-        .sample(compositePass, cornellPass, 0, 1);
-    present(compositePass);
+        .sample(lighting, shadow, 0, 2, VK_IMAGE_ASPECT_DEPTH_BIT)
+        .sample(extract, lighting, 0, 0)
+        .sample(horizontal, extract, 0, 0)
+        .sample(vertical, horizontal, 0, 0)
+        .sample(composite, lighting, 0, 0)
+        .sample(composite, vertical, 0, 1);
+    present(composite);
   }
 
   void onDraw() override {
-    const uint32_t frameIndex = executor().frameSlot();
     const auto &viewport = ui().viewport();
-    camera().aspect(ui().layoutMode() == vulkgraph::ui::LayoutMode::Standard &&
-                            viewport.height > 0.0f
-                        ? viewport.width / viewport.height
-                        : window().ratio());
-
-    UniformBuffer3DObject ubo{};
-    ubo.model = glm::mat4(1.0f);
-    ubo.view = camera().view();
-    ubo.proj = camera().proj();
-
-    scene().uniformBuffer("skybox")[frameIndex].update(ubo);
-    scene().uniformBuffer("cornellbox")[frameIndex].update(ubo);
+    camera().aspect(viewport.height > 0.0f ? viewport.width / viewport.height
+                                           : window().ratio());
+    const auto frame = executor().frameSlot();
+    const auto view = camera().view();
+    const auto projection = camera().proj();
+    const FrameUniform cameraUniform{
+        projection * view,
+        glm::inverse(projection * glm::mat4{glm::mat3{view}}),
+        light_view_projection_, glm::vec4{camera().pos(), 1.0f},
+        glm::vec4{KeyLight, 1.0f}};
+    scene().uniformBuffer("frame")[frame].update(cameraUniform);
   }
 
   void configure() override {
-    ctx = RenderAppDesc::windowed("cornellbox", "Cornell Box");
+    ctx = RenderAppDesc::windowed("skybox", "Cornell Light Gallery");
     ctx.ui.emplace();
     ctx.camera = {
-        .movementSpeed = 5.0f,
-        .mouseSensitivity = 0.5f,
-        .fov = 50.0f,
-        .pos = {2.78f, 2.75f, -7.0f},
-        .yaw = 90.0f,
+        .movementSpeed = 3.0f,
+        .mouseSensitivity = 0.4f,
+        .fov = 49.0f,
+        .pos = {2.00f, 2.95f, -8.2f},
+        .yaw = 85.5f,
+        .pitch = -1.6f,
     };
   }
 
-  [[nodiscard]] auto skyboxFaces() const -> std::array<std::string, 6> {
-    return {
-        resolve("textures/skybox/right.ppm").string(),
-        resolve("textures/skybox/left.ppm").string(),
-        resolve("textures/skybox/top.ppm").string(),
-        resolve("textures/skybox/bottom.ppm").string(),
-        resolve("textures/skybox/front.ppm").string(),
-        resolve("textures/skybox/back.ppm").string(),
-    };
-  }
+  // state
+  glm::mat4 light_view_projection_{1.0f};
 };
 
 VULKGRAPH_APP_RUN(SkyboxApp)

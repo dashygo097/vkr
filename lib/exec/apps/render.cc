@@ -133,7 +133,7 @@ void RenderApplication::present(const Pass &source) {
 }
 
 void RenderApplication::createGraph() {
-  graph_ = std::make_unique<Graph>(*executor_);
+  graph_ = std::make_unique<Graph>(*executor_, swapchain_->extent2D());
   presentation_source_.reset();
   buildGraph();
   if (!presentation_source_) {
@@ -187,7 +187,7 @@ void RenderApplication::drawFrame() {
   }
 
   if (ui_) {
-    ui().beginFrame();
+    graph_->getPass<UiPass>("ui")->get().prepare();
     ui().trackCamera();
   } else {
     camera_->track();
@@ -236,17 +236,20 @@ void RenderApplication::recreateSwapchain() {
     return;
   }
 
+  const auto previousFormat = swapchain_->format();
+  swapchain_->recreate({window_.width(), window_.height()});
+  presentation_->update();
+
+  if (swapchain_->format() == previousFormat) {
+    graph_->resize(swapchain_->extent2D());
+    return;
+  }
+
   if (ui_) {
     ui_->unbindGraph();
   }
   presentation_source_.reset();
   graph_.reset();
-  presentation_.reset();
-
-  swapchain_->recreate({window_.width(), window_.height()});
-
-  presentation_ = std::make_unique<Presentation>(*executor_, *swapchain_);
-
   createGraph();
 }
 

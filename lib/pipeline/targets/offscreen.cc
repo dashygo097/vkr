@@ -3,43 +3,6 @@
 
 namespace vulkgraph::pipe {
 
-auto OffscreenTargetDesc::isValid() const noexcept -> bool {
-  if ((!color && !depthStencil) ||
-      (color && (!color->isValid() ||
-                 (color->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0)) ||
-      (depthStencil && (!depthStencil->isValid() ||
-                        (depthStencil->usage &
-                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0))) {
-    return false;
-  }
-  return !color || !depthStencil ||
-         (color->extent.width == depthStencil->extent.width &&
-          color->extent.height == depthStencil->extent.height);
-}
-
-auto OffscreenTargetDesc::colorOnly(VkExtent2D extent, VkFormat format)
-    -> OffscreenTargetDesc {
-  return {.color = AttachmentDesc::color(extent, format)};
-}
-
-auto OffscreenTargetDesc::sampledColorOnly(VkExtent2D extent, VkFormat format)
-    -> OffscreenTargetDesc {
-  return {.color = AttachmentDesc::color(extent, format).sampled()};
-}
-
-auto OffscreenTargetDesc::sampledColorDepth(VkExtent2D extent, VkFormat color,
-                                            VkFormat depth)
-    -> OffscreenTargetDesc {
-  return {.color = AttachmentDesc::color(extent, color).sampled(),
-          .depthStencil = AttachmentDesc::depthStencil(extent, depth)};
-}
-
-auto OffscreenTargetDesc::shadowMap(VkExtent2D extent, VkFormat format)
-    -> OffscreenTargetDesc {
-  return {.depthStencil =
-              AttachmentDesc::depthStencil(extent, format).sampled()};
-}
-
 void OffscreenTarget::update(const OffscreenTargetDesc &desc) {
   if (!desc.isValid()) {
     VULKGRAPH_PIPE_ERROR(
@@ -59,6 +22,20 @@ void OffscreenTarget::update(const OffscreenTargetDesc &desc) {
   desc_ = desc;
   color_ = std::move(color);
   depth_stencil_ = std::move(depthStencil);
+}
+
+void OffscreenTarget::resize(VkExtent2D framebuffer) {
+  if (!color_ && !depth_stencil_) {
+    VULKGRAPH_PIPE_ERROR("Offscreen target must be created before resize");
+  }
+
+  const auto desc = desc_.resolve(framebuffer);
+  const auto extent = desc.extent();
+  const auto previous = desc_.extent();
+  if (extent.width == previous.width && extent.height == previous.height) {
+    return;
+  }
+  update(desc);
 }
 
 void OffscreenTarget::destroy() noexcept {

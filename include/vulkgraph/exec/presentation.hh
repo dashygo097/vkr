@@ -16,6 +16,8 @@ public:
   Presentation(const Presentation &) = delete;
   auto operator=(const Presentation &) -> Presentation & = delete;
 
+  void update();
+
   [[nodiscard]] auto acquire(uint64_t timeout = UINT64_MAX) -> VkResult;
   [[nodiscard]] auto present() -> VkResult;
   [[nodiscard]] auto imageIndex() const -> uint32_t;

@@ -46,7 +46,15 @@ struct OverlayPassDesc {
   }
 
   [[nodiscard]] static auto wireframe(pipe::GraphicsPipelineDesc pipelineDesc)
-      -> OverlayPassDesc;
+      -> OverlayPassDesc {
+    pipelineDesc.name += "-wireframe";
+    pipelineDesc.inputAssembly.lines();
+    pipelineDesc.rasterization = pipe::GraphicsRasterizationDesc::noCull();
+    pipelineDesc.depthStencil = pipe::GraphicsDepthStencilDesc::readOnly();
+    pipelineDesc.colorBlend.opaque().disableLogic();
+
+    return {.pipeline = std::move(pipelineDesc)};
+  }
 };
 
 class OverlayPass final : public Pass,

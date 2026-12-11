@@ -75,6 +75,14 @@ void FullscreenPass::update(const FullscreenPassDesc &desc) {
   desc_ = desc;
 }
 
+void FullscreenPass::resize(VkExtent2D extent) {
+  if (!target_) {
+    VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' must be created before resize",
+                         name());
+  }
+  target_->resize(extent);
+}
+
 void FullscreenPass::record() {
   if (!target_) {
     VULKGRAPH_EXEC_ERROR("FullscreenPass '{}' recorded before create", name());

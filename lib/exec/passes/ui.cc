@@ -67,18 +67,21 @@ void UiPass::destroy() noexcept {
   target_.destroy();
 }
 
-void UiPass::record() {
+void UiPass::prepare() {
   if (!created_) {
     VULKGRAPH_EXEC_ERROR("UiPass '{}' recorded before create", name());
   }
 
   const auto frame = executor_.frameSlot();
-  const auto commandBuffer = executor_.commandBuffer();
   auto &set = descriptorSets(frame).front();
   set.flush();
-  ui_.prepare(frame, commandBuffer);
+  ui_.prepare(frame, executor_.commandBuffer(), set.set());
+}
+
+void UiPass::record() {
+  prepare();
   executor_.beginRendering(target_, presentation_.imageIndex());
-  ui_.render(commandBuffer, set.set());
+  ui_.render(executor_.commandBuffer());
   executor_.endRendering();
 }
 

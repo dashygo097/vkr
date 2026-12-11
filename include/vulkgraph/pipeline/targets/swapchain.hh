@@ -3,8 +3,6 @@
 #include "vulkgraph/core/device.hh"
 #include "vulkgraph/core/swapchain.hh"
 #include "vulkgraph/pipeline/attachment.hh"
-#include "vulkgraph/resource/image_view.hh"
-#include <vector>
 
 namespace vulkgraph::pipe {
 
@@ -29,6 +27,7 @@ public:
   auto operator=(const SwapchainTarget &) -> SwapchainTarget & = delete;
 
   void update(const SwapchainTargetDesc &desc = {});
+  void resize();
   void destroy() noexcept;
 
   [[nodiscard]] auto desc() const noexcept -> const SwapchainTargetDesc & {
@@ -57,9 +56,8 @@ private:
 
   // components
   SwapchainTargetDesc desc_{};
-  std::vector<std::unique_ptr<res::ImageView>> views_;
   std::unique_ptr<Attachment> depth_stencil_;
-  VkSwapchainKHR view_swapchain_{VK_NULL_HANDLE};
+  bool created_{false};
 };
 
 } // namespace vulkgraph::pipe

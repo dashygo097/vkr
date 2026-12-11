@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <initializer_list>
 #include <sstream>
 #include <string_view>
@@ -566,6 +567,7 @@ auto ShaderEditor::makeEditor() -> TextEditor {
   ed.SetPalette(materialDarkPalette());
   ed.SetShowWhitespaces(false);
   ed.SetTabSize(4);
+  ed.SetImGuiChildIgnored(true);
   return ed;
 }
 
@@ -796,40 +798,6 @@ auto ShaderEditor::shaderSource(
   return readTextFile(module.glslCompile.path);
 }
 
-auto ShaderEditor::shaderLabel(const pipe::GraphicsShaderStageDesc &shader,
-                               const std::string &fallback) -> std::string {
-  if (shader.module.sourceKind == res::ShaderModuleSourceKind::Glsl &&
-      !shader.module.glslCompile.label.empty()) {
-    return shader.module.glslCompile.label;
-  }
-
-  return fallback;
-}
-
-auto ShaderEditor::makeShaderModule(VkShaderStageFlagBits stage,
-                                    std::string source, std::string label,
-                                    std::string entryPoint, bool fileBacked)
-    -> res::ShaderModuleDesc {
-  res::ShaderModuleDesc desc{};
-
-  switch (stage) {
-  case VK_SHADER_STAGE_VERTEX_BIT:
-    desc = fileBacked ? res::ShaderModuleDesc::vertexGlslFile(label)
-                      : res::ShaderModuleDesc::vertexGlslSource(source, label);
-    break;
-  case VK_SHADER_STAGE_FRAGMENT_BIT:
-    desc = fileBacked
-               ? res::ShaderModuleDesc::fragmentGlslFile(label)
-               : res::ShaderModuleDesc::fragmentGlslSource(source, label);
-    break;
-  default:
-    return {};
-  }
-
-  desc.setEntryPoint(entryPoint);
-  return desc;
-}
-
 void ShaderEditor::reloadFromPipelineIfChanged() {
   auto pipeline = activePipeline();
 
@@ -841,9 +809,13 @@ void ShaderEditor::reloadFromPipelineIfChanged() {
     return;
   }
 
-  const auto targetKey = activeTargetKey();
-
-  if (loaded_target_key_ != targetKey) {
+  const auto &desc = pipeline->get().desc();
+  if (loaded_target_key_ != activeTargetKey() ||
+      loaded_revision_ != pipeline->get().revision() ||
+      vert_file_.path !=
+          shaderPath(findShader(desc, VK_SHADER_STAGE_VERTEX_BIT)) ||
+      frag_file_.path !=
+          shaderPath(findShader(desc, VK_SHADER_STAGE_FRAGMENT_BIT))) {
     reloadFromPipeline();
   }
 }
@@ -857,16 +829,15 @@ void ShaderEditor::reloadFromPipeline() {
     const std::string message = "// No graphics pipeline available.\n";
     vert_editor_.SetText(message);
     frag_editor_.SetText(message);
-    vert_file_ =
-        ShaderEditorFileState{.synced_text = message, .valid_text = message};
-    frag_file_ =
-        ShaderEditorFileState{.synced_text = message, .valid_text = message};
+    vert_file_ = ShaderEditorFileState{.synced_text = message};
+    frag_file_ = ShaderEditorFileState{.synced_text = message};
     setStatus("No graphics pipeline available.", true);
     return;
   }
 
   const auto &desc = pipeline->get().desc();
   loaded_target_key_ = activeTargetKey();
+  loaded_revision_ = pipeline->get().revision();
 
   const auto vert = findShader(desc, VK_SHADER_STAGE_VERTEX_BIT);
   const auto frag = findShader(desc, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -898,9 +869,8 @@ void ShaderEditor::reloadFromPipeline() {
   vert_file_ = ShaderEditorFileState{
       .path = vertPath,
       .write_time = vertWriteTime.value_or(std::filesystem::file_time_type{}),
-      .disk_text = vertSource,
+      .disk_text = vertPath.empty() ? std::string{} : readTextFile(vertPath),
       .synced_text = vertSource,
-      .valid_text = vertSource,
       .file_backed = !vertPath.empty(),
       .conflict = false,
   };
@@ -908,30 +878,14 @@ void ShaderEditor::reloadFromPipeline() {
   frag_file_ = ShaderEditorFileState{
       .path = fragPath,
       .write_time = fragWriteTime.value_or(std::filesystem::file_time_type{}),
-      .disk_text = fragSource,
+      .disk_text = fragPath.empty() ? std::string{} : readTextFile(fragPath),
       .synced_text = fragSource,
-      .valid_text = fragSource,
       .file_backed = !fragPath.empty(),
       .conflict = false,
   };
 
   vert_file_.synced_text = vert_editor_.GetText();
   frag_file_.synced_text = frag_editor_.GetText();
-  vert_file_.valid_text = vert_file_.synced_text;
-  frag_file_.valid_text = frag_file_.synced_text;
-
-  if (const auto cached = pipeline_files_.find(loaded_target_key_);
-      cached != pipeline_files_.end()) {
-    if (!vert_file_.file_backed && cached->second.vert.file_backed) {
-      vert_file_ = cached->second.vert;
-      vert_editor_.SetText(vert_file_.synced_text);
-    }
-
-    if (!frag_file_.file_backed && cached->second.frag.file_backed) {
-      frag_file_ = cached->second.frag;
-      frag_editor_.SetText(frag_file_.synced_text);
-    }
-  }
 
   pipeline_files_[loaded_target_key_] = ShaderEditorPipelineState{
       .vert = vert_file_,
@@ -975,7 +929,6 @@ void ShaderEditor::refreshFileBackedShaders(
             fileWriteTime(path).value_or(std::filesystem::file_time_type{}),
         .disk_text = diskText,
         .synced_text = diskText,
-        .valid_text = diskText,
         .file_backed = true,
         .conflict = false,
     };
@@ -1001,88 +954,6 @@ void ShaderEditor::refreshFileBackedShaders(
 
     return FileChange{.writeTime = time.value_or(state.write_time),
                       .diskText = diskText};
-  };
-
-  auto applyFileBackedState = [&](const PipelineTarget &target,
-                                  ShaderEditorPipelineState &state,
-                                  bool active) -> bool {
-    auto &pipeline = target.pipeline.get();
-    const auto oldDesc = pipeline.desc();
-    auto nextDesc = oldDesc;
-
-    if (auto vert = findShader(nextDesc, VK_SHADER_STAGE_VERTEX_BIT)) {
-      auto &shader = vert->get();
-      if (state.vert.file_backed) {
-        shader.module =
-            makeShaderModule(VK_SHADER_STAGE_VERTEX_BIT, state.vert.synced_text,
-                             state.vert.path, shader.entryPoint, true);
-      }
-    }
-
-    if (auto frag = findShader(nextDesc, VK_SHADER_STAGE_FRAGMENT_BIT)) {
-      auto &shader = frag->get();
-      if (state.frag.file_backed) {
-        shader.module = makeShaderModule(
-            VK_SHADER_STAGE_FRAGMENT_BIT, state.frag.synced_text,
-            state.frag.path, shader.entryPoint, true);
-      }
-    }
-
-    try {
-      if (pipeline.update(nextDesc)) {
-        state.vert.valid_text = state.vert.synced_text;
-        state.frag.valid_text = state.frag.synced_text;
-        state.vert.conflict = false;
-        state.frag.conflict = false;
-
-        if (active) {
-          vert_file_ = state.vert;
-          frag_file_ = state.frag;
-        }
-
-        setStatus("Hot reloaded: " + target.label(), false);
-        return true;
-      }
-    } catch (const std::exception &e) {
-      setStatus("Failed to hot reload: " + target.label() + ": " + e.what(),
-                true);
-    } catch (...) {
-      setStatus("Failed to hot reload: " + target.label(), true);
-    }
-
-    auto restoreDesc = oldDesc;
-
-    if (auto vert = findShader(restoreDesc, VK_SHADER_STAGE_VERTEX_BIT)) {
-      auto &shader = vert->get();
-      if (state.vert.file_backed && !state.vert.valid_text.empty()) {
-        shader.module =
-            makeShaderModule(VK_SHADER_STAGE_VERTEX_BIT, state.vert.valid_text,
-                             shaderLabel(shader, restoreDesc.name + ".vert"),
-                             shader.entryPoint, false);
-      }
-    }
-
-    if (auto frag = findShader(restoreDesc, VK_SHADER_STAGE_FRAGMENT_BIT)) {
-      auto &shader = frag->get();
-      if (state.frag.file_backed && !state.frag.valid_text.empty()) {
-        shader.module = makeShaderModule(
-            VK_SHADER_STAGE_FRAGMENT_BIT, state.frag.valid_text,
-            shaderLabel(shader, restoreDesc.name + ".frag"), shader.entryPoint,
-            false);
-      }
-    }
-
-    try {
-      pipeline.update(restoreDesc);
-    } catch (...) {
-    }
-
-    if (active) {
-      vert_file_ = state.vert;
-      frag_file_ = state.frag;
-    }
-
-    return false;
   };
 
   for (const auto &target : targets) {
@@ -1148,192 +1019,103 @@ void ShaderEditor::refreshFileBackedShaders(
       state.frag.conflict = false;
     }
 
-    (void)applyFileBackedState(target, state, active);
+    auto &pipeline = target.pipeline.get();
+    auto candidate = pipeline.desc();
+    if (auto vert = findShader(candidate, VK_SHADER_STAGE_VERTEX_BIT);
+        vert && vertChanged) {
+      vert->get().module.glslCompile.source = state.vert.synced_text;
+    }
+    if (auto frag = findShader(candidate, VK_SHADER_STAGE_FRAGMENT_BIT);
+        frag && fragChanged) {
+      frag->get().module.glslCompile.source = state.frag.synced_text;
+    }
+
+    try {
+      if (pipeline.update(candidate)) {
+        if (active) {
+          loaded_revision_ = pipeline.revision();
+        }
+        setStatus("Hot reloaded: " + target.label(), false);
+      } else {
+        setStatus("Failed to hot reload: " + target.label(), true);
+      }
+    } catch (const std::exception &error) {
+      setStatus("Failed to hot reload: " + target.label() + ": " + error.what(),
+                true);
+    }
+    if (active) {
+      vert_file_ = state.vert;
+      frag_file_ = state.frag;
+    }
   }
 }
 
 auto ShaderEditor::applyToPipeline(bool saveFiles) -> bool {
   auto pipeline = activePipeline();
-
   if (!pipeline) {
     setStatus("No graphics pipeline available.", true);
     return false;
   }
 
-  const auto oldDesc = pipeline->get().desc();
-
-  const std::string oldVertSource =
-      shaderSource(findShader(oldDesc, VK_SHADER_STAGE_VERTEX_BIT));
-  const std::string oldFragSource =
-      shaderSource(findShader(oldDesc, VK_SHADER_STAGE_FRAGMENT_BIT));
-
-  const std::string nextVertSource = vert_editor_.GetText();
-  const std::string nextFragSource = frag_editor_.GetText();
-
-  auto nextDesc = oldDesc;
-
-  auto vert = findShader(nextDesc, VK_SHADER_STAGE_VERTEX_BIT);
-  auto frag = findShader(nextDesc, VK_SHADER_STAGE_FRAGMENT_BIT);
-
-  if (!vert) {
-    setStatus("Selected pipeline has no vertex shader stage.", true);
+  auto candidate = pipeline->get().desc();
+  auto vert = findShader(candidate, VK_SHADER_STAGE_VERTEX_BIT);
+  auto frag = findShader(candidate, VK_SHADER_STAGE_FRAGMENT_BIT);
+  if (!vert || !frag ||
+      vert->get().module.sourceKind != res::ShaderModuleSourceKind::Glsl ||
+      frag->get().module.sourceKind != res::ShaderModuleSourceKind::Glsl) {
+    setStatus("Editing requires GLSL vertex and fragment stages.", true);
     return false;
   }
 
-  if (!frag) {
-    setStatus("Selected pipeline has no fragment shader stage.", true);
+  const auto vertexSource = vert_editor_.GetText();
+  const auto fragmentSource = frag_editor_.GetText();
+  if (vertexSource.empty() || fragmentSource.empty()) {
+    setStatus("Both shader stages require source text.", true);
     return false;
   }
-
-  auto &vertShader = vert->get();
-  auto &fragShader = frag->get();
-  const bool vertFileBacked =
-      vert_file_.file_backed && !vert_file_.path.empty();
-  const bool fragFileBacked =
-      frag_file_.file_backed && !frag_file_.path.empty();
-  const bool saveVertFile = saveFiles && vertFileBacked;
-  const bool saveFragFile = saveFiles && fragFileBacked;
-
-  if (saveVertFile && !writeTextFile(vert_file_.path, nextVertSource)) {
-    setStatus("Failed to write vertex shader: " + vert_file_.path, true);
-    return false;
-  }
-
-  if (saveFragFile && !writeTextFile(frag_file_.path, nextFragSource)) {
-    if (saveVertFile) {
-      (void)writeTextFile(vert_file_.path, oldVertSource);
-      vert_file_.disk_text = oldVertSource;
-      if (const auto time = fileWriteTime(vert_file_.path)) {
-        vert_file_.write_time = *time;
-      }
-    }
-
-    setStatus("Failed to write fragment shader: " + frag_file_.path, true);
-    return false;
-  }
-
-  vertShader.module = makeShaderModule(
-      VK_SHADER_STAGE_VERTEX_BIT, nextVertSource,
-      vertFileBacked ? vert_file_.path
-                     : shaderLabel(vertShader, nextDesc.name + ".vert"),
-      vertShader.entryPoint, vertFileBacked);
-
-  fragShader.module = makeShaderModule(
-      VK_SHADER_STAGE_FRAGMENT_BIT, nextFragSource,
-      fragFileBacked ? frag_file_.path
-                     : shaderLabel(fragShader, nextDesc.name + ".frag"),
-      fragShader.entryPoint, fragFileBacked);
+  vert->get().module.glslCompile.source = vertexSource;
+  frag->get().module.glslCompile.source = fragmentSource;
 
   try {
-    if (pipeline->get().update(nextDesc)) {
-      loaded_target_key_ = activeTargetKey();
-      vert_file_.synced_text = nextVertSource;
-      frag_file_.synced_text = nextFragSource;
-      vert_file_.valid_text = nextVertSource;
-      frag_file_.valid_text = nextFragSource;
-      if (saveVertFile) {
-        vert_file_.disk_text = nextVertSource;
-      }
-
-      if (saveFragFile) {
-        frag_file_.disk_text = nextFragSource;
-      }
-
-      vert_file_.conflict = false;
-      frag_file_.conflict = false;
-
-      if (const auto time = fileWriteTime(vert_file_.path)) {
-        vert_file_.write_time = *time;
-      }
-
-      if (const auto time = fileWriteTime(frag_file_.path)) {
-        frag_file_.write_time = *time;
-      }
-
-      if (!loaded_target_key_.empty()) {
-        pipeline_files_[loaded_target_key_] = ShaderEditorPipelineState{
-            .vert = vert_file_,
-            .frag = frag_file_,
-        };
-      }
-
-      setStatus((saveVertFile || saveFragFile ? "Saved and applied: "
-                                              : "Compiled and applied: ") +
-                    loaded_target_key_,
-                false);
-      return true;
+    if (!pipeline->get().update(candidate)) {
+      setStatus("Could not apply the shaders.", true);
+      return false;
     }
-  } catch (const std::exception &e) {
-    setStatus("Failed to compile pipeline. Restored previous pipeline: " +
-                  std::string(e.what()),
+  } catch (const std::exception &error) {
+    setStatus("Shader compilation failed: " + std::string(error.what()), true);
+    return false;
+  }
+
+  loaded_revision_ = pipeline->get().revision();
+  auto sync = [saveFiles](ShaderEditorFileState &file,
+                          const std::string &source) {
+    file.synced_text = source;
+    if (saveFiles && file.file_backed) {
+      if (!writeTextFile(file.path, source)) {
+        return false;
+      }
+      file.disk_text = source;
+      file.conflict = false;
+      if (const auto time = fileWriteTime(file.path)) {
+        file.write_time = *time;
+      }
+    }
+    return true;
+  };
+
+  const bool vertexSaved = sync(vert_file_, vertexSource);
+  const bool fragmentSaved = sync(frag_file_, fragmentSource);
+  pipeline_files_[loaded_target_key_] = {vert_file_, frag_file_};
+  if (!vertexSaved || !fragmentSaved) {
+    setStatus("Applied shaders but could not save " +
+                  (!vertexSaved ? vert_file_.path : frag_file_.path),
               true);
-  } catch (...) {
-    setStatus("Failed to compile pipeline. Restored previous pipeline.", true);
+    return false;
   }
 
-  auto restoreDesc = oldDesc;
-
-  if (auto restoreVert = findShader(restoreDesc, VK_SHADER_STAGE_VERTEX_BIT)) {
-    auto &shader = restoreVert->get();
-    const std::string source =
-        vert_file_.valid_text.empty() ? oldVertSource : vert_file_.valid_text;
-    if (!source.empty()) {
-      shader.module =
-          makeShaderModule(VK_SHADER_STAGE_VERTEX_BIT, source,
-                           shaderLabel(shader, restoreDesc.name + ".vert"),
-                           shader.entryPoint, false);
-    }
-  }
-
-  if (auto restoreFrag =
-          findShader(restoreDesc, VK_SHADER_STAGE_FRAGMENT_BIT)) {
-    auto &shader = restoreFrag->get();
-    const std::string source =
-        frag_file_.valid_text.empty() ? oldFragSource : frag_file_.valid_text;
-    if (!source.empty()) {
-      shader.module =
-          makeShaderModule(VK_SHADER_STAGE_FRAGMENT_BIT, source,
-                           shaderLabel(shader, restoreDesc.name + ".frag"),
-                           shader.entryPoint, false);
-    }
-  }
-
-  try {
-    pipeline->get().update(restoreDesc);
-  } catch (...) {
-  }
-
-  if (saveVertFile) {
-    (void)writeTextFile(vert_file_.path, oldVertSource);
-    vert_file_.disk_text = oldVertSource;
-    if (const auto time = fileWriteTime(vert_file_.path)) {
-      vert_file_.write_time = *time;
-    }
-  }
-
-  if (saveFragFile) {
-    (void)writeTextFile(frag_file_.path, oldFragSource);
-    frag_file_.disk_text = oldFragSource;
-    if (const auto time = fileWriteTime(frag_file_.path)) {
-      frag_file_.write_time = *time;
-    }
-  }
-
-  loaded_target_key_ = activeTargetKey();
-
-  if (status_message_.empty() || !status_is_error_) {
-    setStatus("Failed to compile pipeline. Previous pipeline was restored.",
-              true);
-  }
-
-  if (!loaded_target_key_.empty()) {
-    pipeline_files_[loaded_target_key_] = ShaderEditorPipelineState{
-        .vert = vert_file_,
-        .frag = frag_file_,
-    };
-  }
-
-  return false;
+  setStatus(saveFiles ? "Saved and applied shaders." : "Applied shaders.",
+            false);
+  return true;
 }
 
 void ShaderEditor::renderTargetSelector(
@@ -1488,9 +1270,7 @@ auto ShaderEditor::render() -> void {
 
   auto &editor = currentEditor();
   auto &fileState = currentFileState();
-  const bool fileBacked = fileState.file_backed;
-  const std::string_view applyLabel =
-      fileBacked ? "Save & Apply" : "Compile & Apply";
+  const std::string_view applyLabel = "Apply";
   const float availableWidth = ImGui::GetContentRegionAvail().x;
   const float actionWidth =
       ImGui::CalcTextSize(applyLabel.data()).x + style.FramePadding.x * 2.0f;
@@ -1500,12 +1280,22 @@ auto ShaderEditor::render() -> void {
 
   ImGui::BeginDisabled(!hasPipeline());
   if (ImGui::Button(applyLabel.data())) {
-    setStatus(fileBacked ? "Saving..." : "Compiling...", false);
-    (void)applyToPipeline();
+    (void)applyToPipeline(false);
+  }
+  const bool canSave = vert_file_.file_backed || frag_file_.file_backed;
+  if (canSave) {
+    ImGui::SameLine();
+    if (ImGui::Button("Save & Apply")) {
+      (void)applyToPipeline(true);
+    }
   }
   ImGui::EndDisabled();
 
-  if (actionWidth + historyWidth <= availableWidth) {
+  const float saveWidth = canSave ? ImGui::CalcTextSize("Save & Apply").x +
+                                        style.FramePadding.x * 2.0f +
+                                        style.ItemSpacing.x
+                                  : 0.0f;
+  if (actionWidth + saveWidth + historyWidth <= availableWidth) {
     ImGui::SameLine();
   }
   ImGui::BeginDisabled(!editor.CanUndo());
@@ -1541,16 +1331,36 @@ auto ShaderEditor::render() -> void {
   const float codeHeight = std::max(1.0f, availableHeight - footerHeight -
                                               statusHeight - spacingY * 2.0f);
 
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, editorBg);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  if (ImGui::BeginChild(
-          "##shader_code_area", ImVec2(0.0f, codeHeight), ImGuiChildFlags_None,
-          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+  if (ImGui::BeginChild("##shader_source", ImVec2(0.0f, codeHeight),
+                        ImGuiChildFlags_None,
+                        ImGuiWindowFlags_HorizontalScrollbar |
+                            ImGuiWindowFlags_AlwaysHorizontalScrollbar |
+                            ImGuiWindowFlags_NoMove)) {
     ImGui::PushFont(&code_font_, 0.0f);
+    const auto origin = ImGui::GetCursorScreenPos();
     editor.Render("##shader_source", ImVec2(0.0f, 0.0f));
+    if (ImGui::IsWindowFocused() && !editor.IsReadOnly()) {
+      const auto &clip = ImGui::GetCurrentWindowRead()->InnerClipRect;
+      const float lineHeight = ImGui::GetTextLineHeight();
+      const float lineY =
+          origin.y + editor.GetCursorPosition().mLine * lineHeight;
+      auto &ime = ImGui::GetCurrentContext()->PlatformImeData;
+      ime.WantTextInput = true;
+      ime.WantVisible = true;
+      ime.ViewportId = ImGui::GetWindowViewport()->ID;
+      ime.InputLineHeight = lineHeight;
+      ime.InputPos = {
+          clip.Min.x,
+          std::clamp(lineY, clip.Min.y,
+                     std::max(clip.Min.y, clip.Max.y - lineHeight))};
+    }
     ImGui::PopFont();
   }
   ImGui::EndChild();
   ImGui::PopStyleVar();
+  ImGui::PopStyleColor();
 
   if (!status_message_.empty()) {
     const ImVec4 statusColor =

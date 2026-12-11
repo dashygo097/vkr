@@ -24,7 +24,7 @@ namespace vulkgraph::exec {
 
 class Graph {
 public:
-  explicit Graph(Executor &executor);
+  explicit Graph(Executor &executor, VkExtent2D framebuffer = {});
   ~Graph();
 
   Graph(const Graph &) = delete;
@@ -61,6 +61,7 @@ public:
 
   void compile();
   void create();
+  void resize(VkExtent2D framebuffer);
   void destroy() noexcept;
   void record();
 
@@ -96,8 +97,6 @@ public:
   }
 
 private:
-  void ensureBuilding() const;
-
   enum class State {
     Building,
     Compiled,
@@ -118,10 +117,14 @@ private:
 
   // states
   State state_{State::Building};
+  VkExtent2D framebuffer_{};
 
   template <typename PassT, typename Desc, typename... Args>
   auto addConfiguredPass(std::string name, const Desc &desc, Args &&...args)
       -> PassT &;
+  void ensureBuilding() const;
+  void bindAttachments(size_t consumer);
+  void refresh();
 };
 
 } // namespace vulkgraph::exec

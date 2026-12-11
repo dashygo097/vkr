@@ -1,32 +1,9 @@
 #include "vulkgraph/pipeline/graphics_pipeline.hh"
 #include "vulkgraph/logger.hh"
-#include "vulkgraph/pipeline/targets/offscreen.hh"
 #include <algorithm>
 #include <vulkan/vulkan_format_traits.hpp>
 
 namespace vulkgraph::pipe {
-
-auto GraphicsPipelineDesc::rendering(const OffscreenTargetDesc &target)
-    -> GraphicsPipelineDesc & {
-  return rendering(target.color ? target.color->format : VK_FORMAT_UNDEFINED,
-                   target.depthStencil ? target.depthStencil->format
-                                       : VK_FORMAT_UNDEFINED);
-}
-
-auto GraphicsPipelineDesc::rendering(VkFormat colorFormat,
-                                     VkFormat depthStencilFormat)
-    -> GraphicsPipelineDesc & {
-  colorFormats.clear();
-  if (colorFormat != VK_FORMAT_UNDEFINED) {
-    colorFormats.push_back(colorFormat);
-  }
-  const auto format = static_cast<vk::Format>(depthStencilFormat);
-  depthFormat =
-      vk::hasDepthComponent(format) ? depthStencilFormat : VK_FORMAT_UNDEFINED;
-  stencilFormat = vk::hasStencilComponent(format) ? depthStencilFormat
-                                                  : VK_FORMAT_UNDEFINED;
-  return *this;
-}
 
 GraphicsPipeline::GraphicsPipeline(const core::Device &device)
     : device_(device) {}

@@ -4,17 +4,8 @@
 namespace vulkgraph::pipe {
 
 void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
-  const auto &images = swapchain_.images();
-  if (images.empty()) {
+  if (swapchain_.imageCount() == 0) {
     VULKGRAPH_PIPE_ERROR("SwapchainTarget requires a created swapchain");
-  }
-
-  std::vector<std::unique_ptr<res::ImageView>> views;
-  views.reserve(images.size());
-  for (const auto image : images) {
-    auto view = std::make_unique<res::ImageView>(device_);
-    view->update(res::ImageViewDesc::color2D(image, format()));
-    views.push_back(std::move(view));
   }
 
   std::unique_ptr<Attachment> depthStencil;
@@ -29,24 +20,34 @@ void SwapchainTarget::update(const SwapchainTargetDesc &desc) {
     depthStencil->update(attachment);
   }
   desc_ = desc;
-  views_ = std::move(views);
   depth_stencil_ = std::move(depthStencil);
-  view_swapchain_ = swapchain_.swapchain();
+  created_ = true;
+}
+
+void SwapchainTarget::resize() {
+  if (!depth_stencil_) {
+    return;
+  }
+  auto desc = depth_stencil_->desc();
+  const auto current = extent();
+  if (desc.extent.width == current.width &&
+      desc.extent.height == current.height) {
+    return;
+  }
+  desc.extent = current;
+  depth_stencil_->update(desc);
 }
 
 void SwapchainTarget::destroy() noexcept {
+  created_ = false;
   depth_stencil_.reset();
-  views_.clear();
-  view_swapchain_ = VK_NULL_HANDLE;
 }
 
 auto SwapchainTarget::imageView(size_t index) const -> VkImageView {
-  if (view_swapchain_ == VK_NULL_HANDLE ||
-      view_swapchain_ != swapchain_.swapchain()) {
-    VULKGRAPH_PIPE_ERROR(
-        "SwapchainTarget views must be created for the current swapchain");
+  if (!created_ || swapchain_.imageCount() == 0) {
+    VULKGRAPH_PIPE_ERROR("SwapchainTarget requires a drawable swapchain");
   }
-  return views_.at(index)->imageView();
+  return swapchain_.imageView(index);
 }
 
 auto SwapchainTarget::colorInfo(size_t index) const

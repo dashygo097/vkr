@@ -10,7 +10,7 @@ using namespace vulkgraph::scene;
 
 namespace {
 
-struct UniformBuffer3DObject {
+struct Uniform3DObject {
   alignas(16) glm::mat4 model;
   alignas(16) glm::mat4 view;
   alignas(16) glm::mat4 proj;
@@ -25,13 +25,13 @@ private:
         "teapot", resolve("objects/teapot/teapot.obj"));
     scene().loadTexture("teapot_texture",
                         resolve("objects/teapot/default.png"));
-    scene().createUniformBuffer<UniformBuffer3DObject>("default", {});
+    scene().createUniformBuffer<Uniform3DObject>("default", {});
   }
 
   void buildGraph() override {
     auto desc = RasterPassDesc::offscreen(
-        "teapot-local", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM,
-        VK_FORMAT_D32_SFLOAT, VertexNormalTexture3D::vertexInputDesc());
+        "teapot-local", VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_D32_SFLOAT,
+        VertexNormalTexture3D::vertexInputDesc());
     desc.uniform(0, 0, VK_SHADER_STAGE_VERTEX_BIT)
         .texture(1, 0, VK_SHADER_STAGE_FRAGMENT_BIT)
         .clearColor(0.0f, 0.0f, 0.0f, 1.0f)
@@ -53,8 +53,8 @@ private:
       sets[1].texture(0, scene().texture("teapot_texture"));
     }
 
-    auto postDesc = FullscreenPassDesc::postProcess(
-        "postprocess", swapchain().extent2D(), VK_FORMAT_R8G8B8A8_UNORM);
+    auto postDesc = FullscreenPassDesc::postProcess("postprocess",
+                                                    VK_FORMAT_R8G8B8A8_UNORM);
     postDesc.texture(1, 0);
     postDesc.pipeline
         .vertexShader(ShaderModuleDesc::vertexGlslFile(
@@ -75,7 +75,7 @@ private:
                         ? viewport.width / viewport.height
                         : window().ratio());
 
-    UniformBuffer3DObject ubo{};
+    Uniform3DObject ubo{};
     ubo.model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -1.4f, -7.0f));
     ubo.model = glm::scale(ubo.model, glm::vec3(0.04f));
     ubo.view = camera().view();

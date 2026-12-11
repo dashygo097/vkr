@@ -46,9 +46,10 @@ public:
     return binding == 0 ? vertexBufferBase() : std::nullopt;
   }
 
-  void validate(
-      const pipe::VertexInputDesc &input, uint32_t instances,
-      std::optional<std::reference_wrapper<const IndexBuffer>> indices) const {
+  void
+  validate(const pipe::VertexInputDesc &input, uint32_t instances,
+           std::optional<std::reference_wrapper<const IndexBuffer>> indices,
+           uint32_t firstInstance = 0) const {
     if (!indices || indices->get().buffer() == VK_NULL_HANDLE ||
         indices->get().indices().empty() || instances == 0) {
       VULKGRAPH_SCENE_ERROR(
@@ -56,15 +57,15 @@ public:
     }
     for (const auto &binding : input.bindings) {
       const auto vertexStream = stream(binding.binding);
-      const size_t count =
+      const uint64_t count =
           binding.inputRate == VK_VERTEX_INPUT_RATE_INSTANCE
-              ? instances
+              ? static_cast<uint64_t>(firstInstance) + instances
               : static_cast<size_t>(indices->get().maxIndex()) + 1;
       if (!vertexStream || vertexStream->get().buffer() == VK_NULL_HANDLE ||
           vertexStream->get().stride() != binding.stride ||
           vertexStream->get().vertexCount() < count) {
         VULKGRAPH_SCENE_ERROR("Mesh binding {} is unavailable or incompatible",
-                        binding.binding);
+                              binding.binding);
       }
     }
   }

@@ -65,6 +65,10 @@ public:
     return images_.size();
   }
 
+  [[nodiscard]] auto imageView(size_t index) const -> VkImageView {
+    return views_.at(index);
+  }
+
   [[nodiscard]] auto presentMode() const noexcept -> VkPresentModeKHR {
     return present_mode_;
   }
@@ -85,6 +89,7 @@ private:
   VkSurfaceFormatKHR surface_format_{};
   VkExtent2D extent_{};
   std::vector<VkImage> images_{};
+  std::vector<VkImageView> views_{};
   VkPresentModeKHR present_mode_{VK_PRESENT_MODE_MAX_ENUM_KHR};
 
   void create(VkExtent2D requestedExtent);
